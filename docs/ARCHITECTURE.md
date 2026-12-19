@@ -1,0 +1,81 @@
+# Nakil: architecture
+
+Nakil copies a Spotify library (liked songs and playlists) to YouTube Music.
+Desktop app: Tauri 2, Rust core, Svelte 5 (SvelteKit static) UI. Written from
+scratch; no code is taken from other projects.
+
+## Flow
+
+1. **Source** (Spotify), three ways in:
+   - *Data export*: the zip (or its extracted folder) from Spotify's
+     "Download your data" → Account data. No login, no Premium.
+   - *Public link*: a public playlist URL, read without login.
+   - *API*: Spotify Web API with the user's own Dev Mode client ID
+     (Authorization Code + PKCE, loopback redirect). Needs Premium on the
+     client ID owner's account (Spotify rule since 2026-02).
+2. **Target** (YouTube Music): the user pastes request headers copied from
+   a logged-in music.youtube.com tab; Nakil signs InnerTube calls with them.
+3. **Select**: the user picks playlists and/or liked songs.
+4. **Match**: every track is searched on YT Music (songs filter), the best
+   candidate is scored. Statuses: matched / uncertain / not_found. The user
+   can review uncertain ones, pick an alternative or skip.
+5. **Transfer**: create playlists (private by default) and add matched
+   videos in batches; liked songs are rated LIKE. A report is shown and can
+   be saved as CSV.
+
+## Rust modules (`src-tauri/src/`)
+
+| Module | Owns |
+|---|---|
+| `model.rs` | Shared types (the contract below). No logic. |
+| `error.rs` | `AppError` (thiserror), serialised to the UI as `{kind, message}`. |
+| `spotify/export.rs` | Parse the data export (zip or folder) → `Library`. |
+| `spotify/public.rs` | Public playlist URL → `Playlist` (no auth). |
+| `spotify/api.rs` | PKCE login, token refresh, paging → `Library`. |
+| `ytmusic/auth.rs` | Parse pasted headers, SAPISIDHASH, request headers. |
+| `ytmusic/client.rs` | InnerTube calls: search, create playlist, add items, like, whoami. |
+| `matcher.rs` | Normalise + score candidates. Pure functions, unit tested. |
+| `transfer.rs` | Match and transfer jobs, progress events, cancellation, resume cache. |
+| `secrets.rs` | Credentials in the OS keyring (Windows Credential Manager). |
+| `lib.rs` | Tauri setup, state, `#[tauri::command]` wrappers only. |
+
+## Security rules
+
+- YT Music headers and Spotify tokens live only in the OS keyring, never in
+  plain files, logs, events or error messages. Errors name the failing step,
+  never a header or token value.
+- Only HTTPS to `music.youtube.com`, `accounts.spotify.com`,
+  `api.spotify.com`, `open.spotify.com`. No redirects followed for
+  authenticated requests to another host.
+- The PKCE redirect listener binds `127.0.0.1` on a fixed port, accepts one
+  request with a matching `state`, then closes.
+- Playlists are created PRIVATE unless the user chooses otherwise.
+- The user can disconnect each service; that deletes its keyring entries.
+
+## Tauri command contract
+
+All commands are async and return `Result<T, AppError>`.
+
+| Command | Args | Returns |
+|---|---|---|
+| `spotify_load_export` | `path: String` | `Library` |
+| `spotify_load_public` | `url: String` | `Playlist` |
+| `spotify_api_status` | – | `SpotifyApiStatus` |
+| `spotify_api_login` | `client_id: String` | `SpotifyApiStatus` |
+| `spotify_api_load` | – | `Library` |
+| `spotify_api_logout` | – | `()` |
+| `ytm_connect` | `raw_headers: String` | `YtmAccount` |
+| `ytm_status` | – | `Option<YtmAccount>` |
+| `ytm_disconnect` | – | `()` |
+| `match_tracks` | `job_id: String, tracks: Vec<Track>` | `Vec<MatchResult>` |
+| `search_alternatives` | `query: String` | `Vec<YtmSong>` |
+| `run_transfer` | `job_id: String, plan: TransferPlan` | `TransferReport` |
+| `cancel_job` | `job_id: String` | `()` |
+| `save_report_csv` | `path: String, report: TransferReport` | `()` |
+
+Events (emitted to the UI):
+
+- `match-progress`: `MatchProgress { job_id, done, total, result }`
+- `transfer-progress`: `TransferProgress { job_id, item, done, total, message }`
+
+Field names cross the bridge in `camelCase` (`#[serde(rename_all = "camelCase")]`).

@@ -1,0 +1,436 @@
+//! YouTube Music InnerTube client: search, account check, playlist create,
+//! add items, like. Our own retry/backoff and batching on top of the raw calls.
+
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use regex::Regex;
+use serde_json::{json, Value};
+
+use super::auth::{anonymous_headers, request_headers, BrowserAuth};
+use crate::error::{AppError, AppResult};
+use crate::model::{Privacy, YtmAccount, YtmSong};
+
+const BASE: &str = "https://music.youtube.com/youtubei/v1/";
+/// Songs filter, no scope, spelling correction on.
+const SONGS_PARAMS: &str = "EgWKAQIIAWoMEA4QChADEAQQCRAF";
+/// Items per `browse/edit_playlist` call. The endpoint has no documented
+/// limit; small batches keep a failure cheap to retry.
+pub const ADD_BATCH: usize = 50;
+const MAX_TRIES: u32 = 5;
+
+/// When a failed call may be sent again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Retry {
+    /// Repeating is harmless: retry on network errors, 429 and 5xx.
+    Safe,
+    /// Must not run twice (creates something): retry only when the request
+    /// surely did no work — it never left (connect error) or the server
+    /// refused it up front (429). Never on timeouts or 5xx.
+    CreateOnce,
+}
+
+impl Retry {
+    fn on_status(self, status: u16) -> bool {
+        match self {
+            Retry::Safe => status == 429 || (500..600).contains(&status),
+            Retry::CreateOnce => status == 429,
+        }
+    }
+    fn on_error(self, e: &reqwest::Error) -> bool {
+        match self {
+            Retry::Safe => true,
+            Retry::CreateOnce => e.is_connect(),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct YtmClient {
+    http: reqwest::Client,
+    auth: Option<BrowserAuth>,
+    hl: String,
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// `1.YYYYMMDD.01.00` for today's UTC date, as the web client sends.
+fn client_version() -> String {
+    format!("1.{}.01.00", chrono::Utc::now().format("%Y%m%d"))
+}
+
+impl YtmClient {
+    pub fn new(http: reqwest::Client, auth: Option<BrowserAuth>) -> Self {
+        Self { http, auth, hl: "en".into() }
+    }
+
+    pub fn has_auth(&self) -> bool {
+        self.auth.is_some()
+    }
+
+    fn context(&self) -> Value {
+        json!({ "client": { "clientName": "WEB_REMIX", "clientVersion": client_version(), "hl": self.hl }, "user": {} })
+    }
+
+    /// POST an InnerTube endpoint; `retry` says which failures are sent again.
+    /// A 429 that outlasts every retry is `RateLimited`.
+    async fn post(&self, endpoint: &str, mut body: Value, need_auth: bool, retry: Retry) -> AppResult<Value> {
+        if need_auth && self.auth.is_none() {
+            return Err(AppError::Auth("not signed in to YouTube Music".into()));
+        }
+        body["context"] = self.context();
+        let url = format!("{BASE}{endpoint}?alt=json&prettyPrint=false");
+        let mut delay = Duration::from_millis(800);
+        let mut last = AppError::Network(format!("{endpoint}: no attempt made"));
+        for attempt in 1..=MAX_TRIES {
+            let headers = match &self.auth {
+                Some(a) => request_headers(a, now_secs())?,
+                None => anonymous_headers(),
+            };
+            let sent = self.http.post(&url).headers(headers).json(&body).send().await;
+            match sent {
+                Ok(resp) => {
+                    let status = resp.status();
+                    if status.is_success() {
+                        return Ok(resp.json::<Value>().await?);
+                    }
+                    if status.as_u16() == 401 || status.as_u16() == 403 {
+                        return Err(AppError::Auth(
+                            "YouTube Music rejected the session (signed out or expired). Sign in again.".into(),
+                        ));
+                    }
+                    let code = status.as_u16();
+                    last = if code == 429 {
+                        AppError::RateLimited(format!(
+                            "YouTube Music is limiting requests ({endpoint}: HTTP 429). Wait a while, then retry."
+                        ))
+                    } else {
+                        AppError::Network(format!("YouTube Music {endpoint}: HTTP {code}"))
+                    };
+                    if !retry.on_status(code) {
+                        return Err(last);
+                    }
+                    if let Some(s) = resp
+                        .headers()
+                        .get("retry-after")
+                        .and_then(|v| v.to_str().ok())
+                        .and_then(|v| v.parse::<u64>().ok())
+                    {
+                        delay = Duration::from_secs(s.min(60));
+                    }
+                }
+                Err(e) => {
+                    let again = retry.on_error(&e);
+                    last = e.into();
+                    if !again {
+                        return Err(last);
+                    }
+                }
+            }
+            if attempt < MAX_TRIES {
+                tokio::time::sleep(delay).await;
+                delay = (delay * 2).min(Duration::from_secs(30));
+            }
+        }
+        Err(last)
+    }
+
+    /// Song results for a query (works without sign-in).
+    pub async fn search_songs(&self, query: &str) -> AppResult<Vec<YtmSong>> {
+        let body = json!({ "query": query, "params": SONGS_PARAMS });
+        let resp = self.post("search", body, false, Retry::Safe).await?;
+        Ok(parse_search(&resp))
+    }
+
+    /// Who is signed in. Errors with `Auth` when the session is not valid.
+    pub async fn account(&self) -> AppResult<YtmAccount> {
+        let resp = self.post("account/account_menu", json!({}), true, Retry::Safe).await?;
+        parse_account(&resp).ok_or_else(|| AppError::Auth("YouTube Music did not accept this login (no account in response)".into()))
+    }
+
+    pub async fn create_playlist(&self, title: &str, description: &str, privacy: Privacy) -> AppResult<String> {
+        let title: String = title.replace(['<', '>'], "").chars().take(150).collect();
+        let description: String = description.replace(['<', '>'], "").chars().take(5000).collect();
+        let privacy = match privacy {
+            Privacy::Private => "PRIVATE",
+            Privacy::Unlisted => "UNLISTED",
+            Privacy::Public => "PUBLIC",
+        };
+        let body = json!({ "title": title, "description": description, "privacyStatus": privacy });
+        let resp = self.post("playlist/create", body, true, Retry::CreateOnce).await?;
+        match resp.get("playlistId").and_then(Value::as_str) {
+            Some(id) => Ok(id.to_string()),
+            None if is_gated(&resp) => Err(AppError::Auth(
+                "YouTube Music asked for an extra confirmation before creating playlists. Open music.youtube.com once, then retry.".into(),
+            )),
+            None => Err(AppError::Parse("playlist/create returned no playlistId".into())),
+        }
+    }
+
+    /// Add one batch (≤ ADD_BATCH). Duplicates already in the playlist are skipped by the server.
+    pub async fn add_batch(&self, playlist_id: &str, video_ids: &[String]) -> AppResult<()> {
+        let pid = playlist_id.strip_prefix("VL").unwrap_or(playlist_id);
+        let actions: Vec<Value> = video_ids
+            .iter()
+            .map(|v| json!({ "action": "ACTION_ADD_VIDEO", "addedVideoId": v, "dedupeOption": "DEDUPE_OPTION_SKIP" }))
+            .collect();
+        let resp = self.post("browse/edit_playlist", json!({ "playlistId": pid, "actions": actions }), true, Retry::Safe).await?;
+        let status = resp.get("status").and_then(Value::as_str).unwrap_or("");
+        if status.contains("SUCCEEDED") {
+            Ok(())
+        } else if is_gated(&resp) {
+            Err(AppError::Auth("YouTube Music asked for an extra confirmation. Open music.youtube.com once, then retry.".into()))
+        } else {
+            Err(AppError::Rejected(format!("adding to playlist failed ({})", if status.is_empty() { "no status" } else { status })))
+        }
+    }
+
+    pub async fn like(&self, video_id: &str) -> AppResult<()> {
+        self.post("like/like", json!({ "target": { "videoId": video_id } }), true, Retry::Safe).await.map(|_| ())
+    }
+}
+
+/// HTTP 200 "the action was not performed, confirm first" reply.
+fn is_gated(v: &Value) -> bool {
+    v.pointer("/actions/0/showEngagementPanelEndpoint").is_some()
+}
+
+fn text_runs(v: &Value) -> Vec<&Value> {
+    v.get("runs").and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default()
+}
+
+fn parse_account(v: &Value) -> Option<YtmAccount> {
+    let header = v.pointer("/actions/0/openPopupAction/popup/multiPageMenuRenderer/header/activeAccountHeaderRenderer")?;
+    let name = header.pointer("/accountName/runs/0/text").and_then(Value::as_str).map(String::from);
+    let handle = header.pointer("/channelHandle/runs/0/text").and_then(Value::as_str).map(String::from);
+    if name.is_none() && handle.is_none() {
+        return None;
+    }
+    Some(YtmAccount { name, handle })
+}
+
+/// Walk every music shelf in a filtered search response.
+pub fn parse_search(v: &Value) -> Vec<YtmSong> {
+    let mut out = Vec::new();
+    let Some(tabs) = v.pointer("/contents/tabbedSearchResultsRenderer/tabs").and_then(Value::as_array) else {
+        return out;
+    };
+    for tab in tabs {
+        let Some(sections) = tab.pointer("/tabRenderer/content/sectionListRenderer/contents").and_then(Value::as_array) else {
+            continue;
+        };
+        for section in sections {
+            let Some(items) = section.pointer("/musicShelfRenderer/contents").and_then(Value::as_array) else {
+                continue;
+            };
+            for item in items {
+                if let Some(r) = item.get("musicResponsiveListItemRenderer")
+                    && let Some(song) = parse_song(r)
+                {
+                    out.push(song);
+                }
+            }
+        }
+        if !out.is_empty() {
+            break;
+        }
+    }
+    out
+}
+
+fn duration_re() -> &'static Regex {
+    static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^(\d+:)*\d+:\d+$").expect("valid regex"))
+}
+
+fn parse_duration_ms(s: &str) -> Option<u64> {
+    let mut secs = 0u64;
+    for part in s.split(':') {
+        secs = secs * 60 + part.parse::<u64>().ok()?;
+    }
+    Some(secs * 1000)
+}
+
+/// One `musicResponsiveListItemRenderer` → song, or None if it is not playable.
+pub fn parse_song(r: &Value) -> Option<YtmSong> {
+    if r.get("musicItemRendererDisplayPolicy").and_then(Value::as_str) == Some("MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT") {
+        return None;
+    }
+    let video_id = r
+        .pointer("/overlay/musicItemThumbnailOverlayRenderer/content/musicPlayButtonRenderer/playNavigationEndpoint/watchEndpoint/videoId")
+        .or_else(|| r.pointer("/playlistItemData/videoId"))
+        .and_then(Value::as_str)?
+        .to_string();
+    let col = |i: usize| r.pointer(&format!("/flexColumns/{i}/musicResponsiveListItemFlexColumnRenderer/text"));
+    let title = col(0).and_then(|t| t.pointer("/runs/0/text")).and_then(Value::as_str)?.to_string();
+
+    let mut runs: Vec<&Value> = col(1).map(text_runs).unwrap_or_default();
+    if let Some(extra) = col(2) {
+        let more = text_runs(extra);
+        if !more.is_empty() {
+            runs.push(&Value::Null); // separator slot, keeps content runs on even indexes
+            runs.extend(more);
+        }
+    }
+
+    let mut artists = Vec::new();
+    let mut album = None;
+    let mut duration_ms = None;
+    for (i, run) in runs.iter().enumerate() {
+        if i % 2 == 1 {
+            continue;
+        }
+        let Some(text) = run.get("text").and_then(Value::as_str) else { continue };
+        let text = text.trim();
+        if text.is_empty() {
+            continue;
+        }
+        let browse_id = run.pointer("/navigationEndpoint/browseEndpoint/browseId").and_then(Value::as_str);
+        match browse_id {
+            Some(id) if id.starts_with("MPRE") || id.contains("release_detail") => album = Some(text.to_string()),
+            Some(_) => artists.push(text.to_string()),
+            None => {
+                if duration_re().is_match(text) {
+                    duration_ms = parse_duration_ms(text);
+                } else if i == 0 && matches!(text, "Song" | "Video" | "Şarkı") {
+                    // result-type label
+                } else if text.chars().all(|c| c.is_ascii_digit()) && text.len() == 4 {
+                    // year
+                } else if text.ends_with("views") || text.ends_with("plays") || text.ends_with("görüntüleme") {
+                    // counters
+                } else {
+                    artists.push(text.to_string());
+                }
+            }
+        }
+    }
+    Some(YtmSong { video_id, title, artists, album, duration_ms })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(text: &str) -> Value {
+        json!({ "text": text })
+    }
+    fn link(text: &str, id: &str) -> Value {
+        json!({ "text": text, "navigationEndpoint": { "browseEndpoint": { "browseId": id } } })
+    }
+    fn item(vid: &str, title: &str, runs: Vec<Value>) -> Value {
+        json!({ "musicResponsiveListItemRenderer": {
+            "overlay": { "musicItemThumbnailOverlayRenderer": { "content": { "musicPlayButtonRenderer": {
+                "playNavigationEndpoint": { "watchEndpoint": { "videoId": vid } } } } } },
+            "flexColumns": [
+                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [ run(title) ] } } },
+                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": runs } } }
+            ]
+        }})
+    }
+    fn response(items: Vec<Value>) -> Value {
+        json!({ "contents": { "tabbedSearchResultsRenderer": { "tabs": [ { "tabRenderer": { "content": {
+            "sectionListRenderer": { "contents": [ { "musicShelfRenderer": { "contents": items } } ] } } } } ] } } })
+    }
+
+    #[test]
+    fn parses_song_runs() {
+        let r = response(vec![item(
+            "abc123",
+            "Gülümse",
+            vec![link("Sezen Aksu", "UC1"), run(" • "), link("Gülümse", "MPREb_x"), run(" • "), run("4:05")],
+        )]);
+        let s = parse_search(&r);
+        assert_eq!(s.len(), 1);
+        assert_eq!(s[0].video_id, "abc123");
+        assert_eq!(s[0].artists, vec!["Sezen Aksu"]);
+        assert_eq!(s[0].album.as_deref(), Some("Gülümse"));
+        assert_eq!(s[0].duration_ms, Some(245_000));
+    }
+
+    #[test]
+    fn skips_type_label_and_keeps_multiple_artists() {
+        let r = response(vec![item(
+            "v1",
+            "Song A",
+            vec![run("Song"), run(" • "), link("A", "UC1"), run(" & "), link("B", "UC2"), run(" • "), run("1:02:03")],
+        )]);
+        let s = parse_search(&r);
+        assert_eq!(s[0].artists, vec!["A", "B"]);
+        assert_eq!(s[0].duration_ms, Some(3_723_000));
+    }
+
+    #[test]
+    fn greyed_out_is_dropped_and_empty_is_empty() {
+        let mut it = item("v", "t", vec![]);
+        it["musicResponsiveListItemRenderer"]["musicItemRendererDisplayPolicy"] = json!("MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT");
+        assert!(parse_search(&response(vec![it])).is_empty());
+        assert!(parse_search(&json!({})).is_empty());
+    }
+
+    #[test]
+    fn account_header() {
+        let v = json!({ "actions": [ { "openPopupAction": { "popup": { "multiPageMenuRenderer": { "header": {
+            "activeAccountHeaderRenderer": { "accountName": { "runs": [ { "text": "Ada" } ] },
+                                              "channelHandle": { "runs": [ { "text": "@ada" } ] } } } } } } } ] });
+        let a = parse_account(&v).unwrap();
+        assert_eq!(a.name.as_deref(), Some("Ada"));
+        assert!(parse_account(&json!({})).is_none());
+    }
+
+    #[test]
+    fn gated_reply() {
+        assert!(is_gated(&json!({ "actions": [ { "showEngagementPanelEndpoint": {} } ] })));
+        assert!(!is_gated(&json!({ "playlistId": "x" })));
+    }
+
+    #[test]
+    fn retry_policy_by_status() {
+        for s in [429, 500, 502, 503] {
+            assert!(Retry::Safe.on_status(s), "{s}");
+        }
+        assert!(Retry::CreateOnce.on_status(429));
+        for s in [500, 502, 503, 504] {
+            assert!(!Retry::CreateOnce.on_status(s), "{s}");
+        }
+        for s in [400, 404, 409] {
+            assert!(!Retry::Safe.on_status(s) && !Retry::CreateOnce.on_status(s), "{s}");
+        }
+    }
+
+    /// Local sockets only: a refused connection may be retried by CreateOnce,
+    /// a timeout after the request went out may not.
+    #[tokio::test]
+    async fn retry_policy_by_error() {
+        // Bind then drop to get a port nobody listens on. (Windows takes ~2 s to refuse.)
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let patient = reqwest::Client::builder().timeout(Duration::from_secs(15)).build().unwrap();
+        let refused = patient.post(format!("http://127.0.0.1:{port}/")).send().await.unwrap_err();
+        assert!(refused.is_connect(), "{refused:?}");
+        assert!(Retry::CreateOnce.on_error(&refused) && Retry::Safe.on_error(&refused));
+
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = silent.local_addr().unwrap();
+        let http = reqwest::Client::builder().timeout(Duration::from_millis(300)).build().unwrap();
+        let hold = tokio::spawn(async move {
+            let (_sock, _) = silent.accept().await.unwrap();
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        });
+        let timed_out = http.post(format!("http://{addr}/")).body("x").send().await.unwrap_err();
+        assert!(timed_out.is_timeout() && !timed_out.is_connect());
+        assert!(!Retry::CreateOnce.on_error(&timed_out));
+        assert!(Retry::Safe.on_error(&timed_out));
+        hold.abort();
+    }
+
+    /// Live, read-only, no login: `cargo test -- --ignored live_search`.
+    #[tokio::test]
+    #[ignore]
+    async fn live_search() {
+        let c = YtmClient::new(reqwest::Client::new(), None);
+        let s = c.search_songs("Sezen Aksu Gülümse").await.unwrap();
+        println!("{s:#?}");
+        assert!(!s.is_empty());
+        assert!(s.iter().any(|x| x.artists.iter().any(|a| a.contains("Sezen"))));
+    }
+}

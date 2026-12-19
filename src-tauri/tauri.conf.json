@@ -22,7 +22,8 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: https://*.ytimg.com https://i.scdn.co https://*.googleusercontent.com https://*.ggpht.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost; script-src 'self'"
+      "csp": "default-src 'self'; img-src 'self' data: https://*.ytimg.com https://i.scdn.co https://*.googleusercontent.com https://*.ggpht.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost; script-src 'self'",
+      "devCsp": "default-src 'self'; img-src 'self' data: https://*.ytimg.com https://i.scdn.co https://*.googleusercontent.com https://*.ggpht.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost ws://localhost:1420 http://localhost:1420; script-src 'self' 'unsafe-inline'"
     }
   },
   "bundle": {

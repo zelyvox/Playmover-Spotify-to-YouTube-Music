@@ -151,7 +151,7 @@ export const tr = {
 
   "src.export.title": "Veri dosyası",
   "src.export.desc": "Spotify'dan isteyeceğin hesap verisi. Giriş gerekmez.",
-  "src.export.badge": "Önerilen",
+  "src.export.badge": "Giriş gerekmez",
   "src.export.howTitle": "Verini Spotify'dan iste",
   "src.export.s1a": "Tarayıcıda Spotify hesabına gir ve",
   "src.export.s1link": "Hesap gizliliği",
@@ -206,6 +206,28 @@ export const tr = {
   "src.api.loginError": "Giriş yapılamadı",
   "src.api.loadError": "Kitaplık okunamadı",
   "src.api.logoutError": "Çıkış yapılamadı",
+
+  // --- Spotify web oynatıcıyla giriş (deneme) ---
+  "src.web.title": "Spotify hesabı",
+  "src.web.desc": "Spotify'a giriş yap, kitaplığın hemen gelsin.",
+  "src.web.badge": "Önerilen",
+  "src.web.howTitle": "Spotify hesabınla giriş yap",
+  "src.web.lead": "Ayrı bir pencerede **open.spotify.com** açılır. Her zamanki gibi giriş yap; Nakil beğendiğin şarkıları, çalma listelerini ve albümlerini hemen okur. Premium gerekmez.",
+  "src.web.login": "Spotify ile giriş yap",
+  "src.web.waiting": "Giriş penceresinde oturum açmanı bekliyoruz…",
+  "src.web.reading": "Kitaplığın okunuyor. Büyük kitaplıklarda bir iki dakika sürebilir.",
+  "src.web.account": "Spotify hesabı",
+  "src.web.connected": "Bağlı",
+  "src.web.reload": "Yeniden yükle",
+  "src.web.logout": "Çıkış",
+  "src.web.loginError": "Giriş tamamlanamadı",
+  "src.web.loadError": "Kitaplık okunamadı",
+  "src.web.logoutError": "Çıkış yapılamadı",
+  "src.web.note": "Parolan Nakil'e gelmez; giriş Spotify'ın kendi sayfasında olur. Oturum yalnızca bu bilgisayarda, Nakil'in kendi penceresinde kalır ve **Çıkış**'a basınca silinir.",
+  "src.web.trial": "**Deneme sürümü.** Bu yol Spotify web oynatıcısının oturumunu kullanır. Spotify bunu resmî olarak desteklemiyor; bir gün çalışmazsa",
+  "src.web.trialAlt": "veri dosyası yolunu kullan.",
+  "src.web.advanced": "Gelişmiş: kendi geliştirici uygulamanla bağlan (Premium)",
+  "src.link.wayWeb": "her şey, anında, Premium gerekmez",
 
   // --- hedef ---
   "tgt.heroTitle": "YouTube Music ile giriş yap",

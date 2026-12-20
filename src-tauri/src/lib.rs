@@ -35,6 +35,8 @@ pub struct AppState {
     /// One refresh / connect / disconnect at a time.
     auth_lock: Mutex<()>,
     jobs: Jobs,
+    /// The Spotify web player's token from the in-app sign-in. Memory only.
+    spotify_web: Mutex<Option<spotify::web::WebToken>>,
 }
 
 impl AppState {
@@ -227,6 +229,46 @@ async fn spotify_api_logout() -> AppResult<()> {
     spotify::api::logout()
 }
 
+// ---------- Spotify: in-app web player sign-in (prototype) ----------
+
+#[tauri::command]
+async fn spotify_web_login(
+    app: AppHandle,
+    st: State<'_, AppState>,
+) -> AppResult<spotify::web::SpotifyWebAccount> {
+    let (token, account) = spotify::web::login(&app, &st.http).await?;
+    *st.spotify_web.lock().await = Some(token);
+    Ok(account)
+}
+
+#[tauri::command]
+async fn spotify_web_cancel(app: AppHandle) -> AppResult<()> {
+    spotify::web::cancel(&app);
+    Ok(())
+}
+
+#[tauri::command]
+async fn spotify_web_load(app: AppHandle, st: State<'_, AppState>) -> AppResult<Library> {
+    // Held for the whole read: one reader at a time, and the token it ends
+    // with (maybe renewed) is the one kept.
+    let mut slot = st.spotify_web.lock().await;
+    let token = match slot.take() {
+        Some(t) => t,
+        None => spotify::web::refresh(&app, &st.http)
+            .await?
+            .ok_or_else(|| AppError::Auth("not signed in to Spotify".into()))?,
+    };
+    let (lib, token) = spotify::web::load_library(&app, &st.http, token).await?;
+    *slot = Some(token);
+    Ok(lib)
+}
+
+#[tauri::command]
+async fn spotify_web_logout(app: AppHandle, st: State<'_, AppState>) -> AppResult<()> {
+    *st.spotify_web.lock().await = None;
+    spotify::web::sign_out(&app).await
+}
+
 // ---------- YouTube Music ----------
 
 #[tauri::command]
@@ -408,6 +450,7 @@ pub fn run() {
                 auth_gen: AtomicU64::new(0),
                 auth_lock: Mutex::new(()),
                 jobs: Jobs::default(),
+                spotify_web: Mutex::new(None),
             };
             app.manage(state);
             Ok(())
@@ -419,6 +462,10 @@ pub fn run() {
             spotify_api_login,
             spotify_api_load,
             spotify_api_logout,
+            spotify_web_login,
+            spotify_web_cancel,
+            spotify_web_load,
+            spotify_web_logout,
             ytm_login_window,
             ytm_login_cancel,
             ytm_connect,

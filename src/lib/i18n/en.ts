@@ -153,7 +153,7 @@ export const en: Record<keyof typeof tr, string> = {
 
   "src.export.title": "Data export",
   "src.export.desc": "Account data you request from Spotify. No sign-in needed.",
-  "src.export.badge": "Recommended",
+  "src.export.badge": "No sign-in",
   "src.export.howTitle": "Request your data from Spotify",
   "src.export.s1a": "Sign in to Spotify in your browser and open",
   "src.export.s1link": "Account privacy",
@@ -208,6 +208,28 @@ export const en: Record<keyof typeof tr, string> = {
   "src.api.loginError": "Could not sign in",
   "src.api.loadError": "Could not read the library",
   "src.api.logoutError": "Could not sign out",
+
+  // --- Sign in with the Spotify web player (trial) ---
+  "src.web.title": "Spotify account",
+  "src.web.desc": "Sign in to Spotify and your library comes right over.",
+  "src.web.badge": "Recommended",
+  "src.web.howTitle": "Sign in with your Spotify account",
+  "src.web.lead": "**open.spotify.com** opens in a separate window. Sign in as usual; Nakil reads your liked songs, playlists and albums straight away. No Premium needed.",
+  "src.web.login": "Sign in with Spotify",
+  "src.web.waiting": "Waiting for you to sign in in the window…",
+  "src.web.reading": "Reading your library. Large libraries can take a minute or two.",
+  "src.web.account": "Spotify account",
+  "src.web.connected": "Connected",
+  "src.web.reload": "Load again",
+  "src.web.logout": "Sign out",
+  "src.web.loginError": "Could not finish signing in",
+  "src.web.loadError": "Could not read the library",
+  "src.web.logoutError": "Could not sign out",
+  "src.web.note": "Your password never reaches Nakil; you sign in on Spotify's own page. The session stays on this computer, in Nakil's own window, and is removed when you press **Sign out**.",
+  "src.web.trial": "**Trial.** This way uses the Spotify web player's session. Spotify doesn't officially support it; if it stops working one day,",
+  "src.web.trialAlt": "use the data export.",
+  "src.web.advanced": "Advanced: connect with your own developer app (Premium)",
+  "src.link.wayWeb": "everything, instantly, no Premium",
 
   // --- target ---
   "tgt.heroTitle": "Sign in to YouTube Music",

@@ -20,6 +20,7 @@ import type {
   MatchResult,
   Playlist,
   SpotifyApiStatus,
+  SpotifyWebAccount,
   Track,
   TransferPlan,
   TransferProgress,
@@ -80,6 +81,20 @@ export const spotifyApiLoad = () =>
 
 export const spotifyApiLogout = () =>
   isTauri ? call<void>("spotify_api_logout") : wrapMock(mock.spotifyApiLogout());
+
+// Sign-in with the Spotify web player in a separate app window (prototype).
+/** Resolves once the window holds a signed-in session; the token stays in the app core. */
+export const spotifyWebLogin = () =>
+  isTauri ? call<SpotifyWebAccount>("spotify_web_login") : wrapMock(mock.spotifyWebLogin());
+
+export const spotifyWebCancel = () =>
+  isTauri ? call<void>("spotify_web_cancel") : wrapMock(mock.spotifyWebCancel());
+
+export const spotifyWebLoad = () =>
+  isTauri ? call<Library>("spotify_web_load") : wrapMock(mock.spotifyWebLoad());
+
+export const spotifyWebLogout = () =>
+  isTauri ? call<void>("spotify_web_logout") : wrapMock(mock.spotifyWebLogout());
 
 // --- YouTube Music ---------------------------------------------------------
 

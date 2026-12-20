@@ -3,7 +3,7 @@
 //! purpose: a pattern like `google.com.[a-z]{2}` also matches hosts Google
 //! does not own (e.g. under the privately registered `com.de`).
 
-pub(super) const REGIONAL_SIGN_IN: &[&str] = &[
+pub(crate) const REGIONAL_SIGN_IN: &[&str] = &[
     "accounts.google.ad",
     "accounts.google.ae",
     "accounts.google.com.af",

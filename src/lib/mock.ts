@@ -13,6 +13,7 @@ import type {
   MatchResult,
   Playlist,
   SpotifyApiStatus,
+  SpotifyWebAccount,
   Track,
   TransferPlan,
   TransferProgress,
@@ -253,6 +254,41 @@ export async function spotifyApiLoad(): Promise<Library> {
 export async function spotifyApiLogout(): Promise<void> {
   await sleep(200);
   spotifyStatus = { loggedIn: false, clientId: null, displayName: null };
+}
+
+// Spotify web player sign-in: a fake window that "signs in" after a moment.
+let webTimer: ReturnType<typeof setTimeout> | null = null;
+let webReject: ((e: AppError) => void) | null = null;
+let webSignedIn = false;
+
+export function spotifyWebLogin(): Promise<SpotifyWebAccount> {
+  return new Promise((resolve, reject) => {
+    webReject = reject;
+    webTimer = setTimeout(() => {
+      webTimer = null;
+      webReject = null;
+      webSignedIn = true;
+      resolve({ displayName: "Örnek Hesap" });
+    }, 2400);
+  });
+}
+
+export async function spotifyWebCancel(): Promise<void> {
+  if (webTimer) clearTimeout(webTimer);
+  webTimer = null;
+  webReject?.({ kind: "cancelled", message: "Login window closed." });
+  webReject = null;
+}
+
+export async function spotifyWebLoad(): Promise<Library> {
+  await sleep(1600);
+  if (!webSignedIn) fail("auth", "Önce Spotify'a giriş yapmalısın.");
+  return sampleLibrary();
+}
+
+export async function spotifyWebLogout(): Promise<void> {
+  await sleep(200);
+  webSignedIn = false;
 }
 
 // --- YouTube Music ---------------------------------------------------------

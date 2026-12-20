@@ -41,6 +41,10 @@ export interface SpotifyApiStatus {
   displayName: string | null;
 }
 
+export interface SpotifyWebAccount {
+  displayName: string | null;
+}
+
 export interface YtmAccount {
   name: string | null;
   handle: string | null;

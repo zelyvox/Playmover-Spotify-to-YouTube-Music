@@ -21,7 +21,7 @@ const LISTEN_ADDR: &str = "127.0.0.1:43821";
 const SCOPES: &str = "user-library-read playlist-read-private playlist-read-collaborative";
 const AUTHORIZE_URL: &str = "https://accounts.spotify.com/authorize";
 const TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
-const API: &str = "https://api.spotify.com/v1";
+pub(crate) const API: &str = "https://api.spotify.com/v1";
 const KEY_CLIENT: &str = "spotify.client_id";
 const KEY_TOKEN: &str = "spotify.token";
 const VERIFIER_ALPHABET: &[u8] =
@@ -292,6 +292,23 @@ async fn token_request(http: &reqwest::Client, form: &[(&str, &str)]) -> AppResu
     }
 }
 
+/// One authenticated GET against api.spotify.com: retries (401, 429) are the
+/// reader's own business; any other status comes back with its body.
+pub(crate) trait Reader {
+    async fn get_raw(&mut self, url: &str) -> AppResult<(u16, Value)>;
+
+    async fn get(&mut self, url: &str) -> AppResult<Value> {
+        let (status, body) = self.get_raw(url).await?;
+        match status {
+            200..=299 => Ok(body),
+            401 | 403 => Err(AppError::Auth(
+                "Spotify denied access; please log in again".into(),
+            )),
+            s => Err(AppError::Network(format!("Spotify returned HTTP {s}"))),
+        }
+    }
+}
+
 struct Session<'a> {
     http: &'a reqwest::Client,
     client_id: String,
@@ -328,7 +345,9 @@ impl<'a> Session<'a> {
         self.token = token_from_response(&v, Some(&self.token.refresh_token))?;
         save_token(&self.token)
     }
+}
 
+impl Reader for Session<'_> {
     /// GET with 401 -> refresh once, 429 -> Retry-After (max 5 retries).
     /// Returns the status and body for any other response.
     async fn get_raw(&mut self, url: &str) -> AppResult<(u16, Value)> {
@@ -369,17 +388,6 @@ impl<'a> Session<'a> {
                 Err(_) => Value::Null,
             };
             return Ok((status, body));
-        }
-    }
-
-    async fn get(&mut self, url: &str) -> AppResult<Value> {
-        let (status, body) = self.get_raw(url).await?;
-        match status {
-            200..=299 => Ok(body),
-            401 | 403 => Err(AppError::Auth(
-                "Spotify denied access; please log in again".into(),
-            )),
-            s => Err(AppError::Network(format!("Spotify returned HTTP {s}"))),
         }
     }
 }
@@ -544,6 +552,12 @@ fn album_from_json(a: &Value) -> Option<Album> {
 
 pub async fn load_library(http: &reqwest::Client) -> AppResult<Library> {
     let mut s = Session::open(http).await?;
+    read_library(&mut s).await
+}
+
+/// Liked songs, saved albums and every playlist (with its tracks) of the
+/// account behind `s`.
+pub(crate) async fn read_library<R: Reader>(s: &mut R) -> AppResult<Library> {
     let mut lib = Library::default();
 
     let mut next = Some(format!("{API}/me/tracks?limit=50&offset=0"));

@@ -6,20 +6,21 @@
   import { app, errMessage, type SourceKind } from "$lib/state.svelte";
   import * as api from "$lib/api";
   import { t, type Key } from "$lib/i18n/index.svelte";
-  import type { SpotifyApiStatus } from "$lib/types";
+  import type { SpotifyApiStatus, SpotifyWebAccount } from "$lib/types";
   import Icon, { type IconName } from "./Icon.svelte";
   import CopyField from "./CopyField.svelte";
   import Rich from "./Rich.svelte";
 
-  type Mode = "export" | "link" | "api";
-  // `need` marks a badge that states a requirement (not a quality of the method).
-  const MODES: { id: Mode; icon: IconName; title: Key; desc: Key; badge: Key; hint?: Key; need?: boolean }[] = [
+  type Mode = "export" | "link" | "web";
+  // `need` marks a badge that states a requirement (not a quality of the method);
+  // `rec` the recommended way.
+  const MODES: { id: Mode; icon: IconName; title: Key; desc: Key; badge: Key; hint?: Key; need?: boolean; rec?: boolean }[] = [
+    { id: "web", icon: "user", title: "src.web.title", desc: "src.web.desc", badge: "src.web.badge", rec: true },
     { id: "export", icon: "archive", title: "src.export.title", desc: "src.export.desc", badge: "src.export.badge" },
     { id: "link", icon: "link", title: "src.link.title", desc: "src.link.desc", badge: "src.link.badge" },
-    { id: "api", icon: "key", title: "src.api.title", desc: "src.api.desc", badge: "src.api.badge", hint: "src.api.badgeHint", need: true },
   ];
 
-  let mode = $state<Mode>("export");
+  let mode = $state<Mode>("web");
   let loadingExport = $state(false);
   // Once a library is loaded the source options fold away behind a text
   // button. Links stay open: people add several, one after another.
@@ -98,6 +99,57 @@
     links.splice(i, 1);
   }
 
+  // --- web player sign-in ---
+  let webAccount = $state<SpotifyWebAccount | null>(null);
+  let webBusy = $state<"" | "login" | "load" | "logout">("");
+  // The developer-app way lives under "Advanced" in the same panel.
+  let showApi = $state(false);
+
+  async function webLogin() {
+    webBusy = "login";
+    try {
+      webAccount = await api.spotifyWebLogin();
+    } catch (e) {
+      const kind = e && typeof e === "object" && "kind" in e ? String(e.kind) : "";
+      if (kind !== "cancelled") app.error(e, t("src.web.loginError"));
+      webBusy = "";
+      return;
+    }
+    // Straight on to the library: signing in is the whole step.
+    await webLoad();
+  }
+  async function webCancel() {
+    try {
+      await api.spotifyWebCancel();
+    } catch (e) {
+      app.error(e);
+    }
+    webBusy = "";
+  }
+  async function webLoad() {
+    webBusy = "load";
+    try {
+      const lib = await api.spotifyWebLoad();
+      app.setLibrary(lib, "web");
+      loaded(lib);
+    } catch (e) {
+      app.error(e, t("src.web.loadError"));
+    } finally {
+      webBusy = "";
+    }
+  }
+  async function webLogout() {
+    webBusy = "logout";
+    try {
+      await api.spotifyWebLogout();
+      webAccount = null;
+    } catch (e) {
+      app.error(e, t("src.web.logoutError"));
+    } finally {
+      webBusy = "";
+    }
+  }
+
   // --- api ---
   const REDIRECT = "http://127.0.0.1:43821/callback";
   let clientId = $state("");
@@ -108,6 +160,7 @@
     try {
       apiStatus = await api.spotifyApiStatus();
       if (apiStatus.clientId) clientId = apiStatus.clientId;
+      if (apiStatus.loggedIn) showApi = true;
     } catch {
       /* status is optional */
     }
@@ -156,6 +209,7 @@
     export: "src.export.title",
     link: "src.link.title",
     api: "src.api.title",
+    web: "src.web.title",
   };
 
   function onTabKey(e: KeyboardEvent) {
@@ -244,7 +298,7 @@
       <span class="mi"><Icon name={m.icon} size={18} /></span>
       <span class="mt">
         <span class="mtt">{t(m.title)}</span>
-        <span class={["badge", { need: m.need, rec: m.id === "export" }]} title={m.hint ? t(m.hint) : undefined}>
+        <span class={["badge", { need: m.need, rec: m.rec }]} title={m.hint ? t(m.hint) : undefined}>
           {#if m.need}<Icon name="info" size={11} stroke={2.4} />{/if}{t(m.badge)}
         </span>
       </span>
@@ -299,9 +353,9 @@
             <Icon name="archive" size={15} />
             <span><strong>{t("src.export.title")}</strong> · {t("src.link.wayExport")}</span>
           </button>
-          <button class="way" onclick={() => (mode = "api")}>
-            <Icon name="key" size={15} />
-            <span><strong>{t("src.api.title")}</strong> · {t("src.link.wayApi")}</span>
+          <button class="way" onclick={() => (mode = "web")}>
+            <Icon name="user" size={15} />
+            <span><strong>{t("src.web.title")}</strong> · {t("src.link.wayWeb")}</span>
           </button>
         </div>
       </div>
@@ -358,6 +412,58 @@
       <p class="empty faint">{t("src.link.empty")}</p>
     {/if}
   {:else}
+    {#if webAccount}
+      <div class="apiok first">
+        <div class="avatar"><Icon name="user" size={18} /></div>
+        <div>
+          <div class="an">{webAccount.displayName ?? t("src.web.account")}</div>
+          <div class="muted small">{t("src.web.connected")}</div>
+        </div>
+        <div class="spacer"></div>
+        <button class="btn primary" disabled={!!webBusy} onclick={webLoad}>
+          {#if webBusy === "load"}<span class="spinner"></span> {t("common.loading")}{:else}<Icon name="download" size={16} /> {t("src.web.reload")}{/if}
+        </button>
+        <button class="btn ghost" disabled={!!webBusy} onclick={webLogout}>
+          <Icon name="logout" size={16} /> {t("src.web.logout")}
+        </button>
+      </div>
+      {#if webBusy === "load"}
+        <p class="muted small reading" role="status">{t("src.web.reading")}</p>
+      {/if}
+    {:else}
+      <h3>{t("src.web.howTitle")}</h3>
+      <p class="muted lead"><Rich text={t("src.web.lead")} /></p>
+      {#if webBusy === "login"}
+        <div class="waiting" role="status">
+          <span class="spinner"></span>
+          <span>{t("src.web.waiting")}</span>
+          <button class="btn sm" onclick={webCancel}>{t("common.cancel")}</button>
+        </div>
+      {:else}
+        <button class="btn primary" onclick={webLogin}>
+          <Icon name="user" size={17} />
+          {t("src.web.login")}
+        </button>
+      {/if}
+    {/if}
+    <div class="note">
+      <Icon name="shield" size={16} />
+      <p><Rich text={t("src.web.note")} /></p>
+    </div>
+    <div class="warnbox">
+      <Icon name="info" size={18} />
+      <div>
+        <Rich text={t("src.web.trial")} />
+        <button class="linklike" onclick={() => (mode = "export")}>{t("src.web.trialAlt")}</button>
+      </div>
+    </div>
+
+    <button class="btn sm ghost other adv" aria-expanded={showApi} aria-controls="api-way" onclick={() => (showApi = !showApi)}>
+      <span class={["chev", { up: showApi }]}><Icon name="chevronDown" size={14} /></span>
+      {t("src.web.advanced")}
+    </button>
+    {#if showApi}
+    <div id="api-way" transition:slide={{ duration: dur(T.med), easing: easeOut }}>
     <div class="warnbox">
       <Icon name="alert" size={18} />
       <div>
@@ -410,6 +516,8 @@
           {#if apiBusy === "login"}<span class="spinner"></span> {t("src.api.waiting")}{:else}{t("src.api.login")}{/if}
         </button>
       </form>
+    {/if}
+    </div>
     {/if}
   {/if}
   </div>
@@ -869,6 +977,45 @@
     font-size: var(--fs-sm);
   }
 
+  .waiting {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s3);
+    height: 40px;
+    padding: 0 var(--s1) 0 var(--s4);
+    border-radius: var(--r);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--text-2);
+  }
+  .note {
+    display: flex;
+    gap: var(--s3);
+    margin: var(--s5) 0 var(--s4);
+    color: var(--muted);
+    font-size: var(--fs-sm);
+    max-width: 640px;
+  }
+  .note :global(svg) {
+    color: var(--faint);
+    flex: none;
+    margin-top: 2px;
+  }
+  .note :global(strong) {
+    color: var(--text-2);
+  }
+  .apiok.first {
+    margin-top: 0;
+  }
+  .reading {
+    margin-top: var(--s3);
+  }
+  .adv {
+    margin: var(--s5) 0 var(--s3) calc(-1 * var(--s2));
+  }
+  #api-way {
+    overflow: hidden;
+  }
   .warnbox {
     display: flex;
     gap: var(--s3);

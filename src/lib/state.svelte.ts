@@ -27,7 +27,7 @@ export const STEPS: { id: string; label: Key; hint: Key }[] = [
 ];
 
 export type LikedMode = "like" | "playlist";
-export type SourceKind = "" | "export" | "link" | "api";
+export type SourceKind = "" | "export" | "link" | "api" | "web";
 export type View = "wizard" | "report";
 export const LIKED_ID = "__liked__";
 /** Selection id of the saved-albums row. */

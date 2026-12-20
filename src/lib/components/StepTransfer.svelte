@@ -348,7 +348,7 @@
     font-weight: 600;
     cursor: pointer;
     text-decoration: underline;
-    text-decoration-color: rgba(180, 50, 63, 0.35);
+    text-decoration-color: var(--bad-line);
     text-underline-offset: 3px;
   }
   .badlink:hover {
@@ -408,8 +408,8 @@
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background: #fff;
-    box-shadow: 0 1px 2px rgba(40, 32, 16, 0.2);
+    background: var(--knob);
+    box-shadow: var(--shadow-xs);
     transition: transform var(--t) var(--ease);
   }
   .toggle input:checked + .sw {

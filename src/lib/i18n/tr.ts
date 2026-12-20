@@ -66,6 +66,10 @@ export const tr = {
   "side.demoHint": "Tarayıcıda çalışıyor; gösterilen veriler örnek.",
 
   "settings.title": "Ayarlar",
+  "settings.theme": "Görünüm",
+  "settings.theme.system": "Sistem",
+  "settings.theme.light": "Açık",
+  "settings.theme.dark": "Koyu",
 
   "wn.title": "{v} sürümündeki yenilikler",
   "wn.released": "Yayın tarihi: {date}",

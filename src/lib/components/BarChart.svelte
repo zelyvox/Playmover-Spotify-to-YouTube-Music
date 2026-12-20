@@ -70,7 +70,7 @@
     font-family: var(--font);
   }
   .bar {
-    fill: rgba(75, 59, 196, 0.28);
+    fill: var(--bar-dim);
     transform-box: fill-box;
     transform-origin: bottom;
     animation: grow 0.6s var(--ease) both;

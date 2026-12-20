@@ -68,6 +68,10 @@ export const en: Record<keyof typeof tr, string> = {
   "side.demoHint": "Running in a browser; the data shown is sample data.",
 
   "settings.title": "Settings",
+  "settings.theme": "Appearance",
+  "settings.theme.system": "System",
+  "settings.theme.light": "Light",
+  "settings.theme.dark": "Dark",
 
   "wn.title": "What's new in {v}",
   "wn.released": "Released {date}",

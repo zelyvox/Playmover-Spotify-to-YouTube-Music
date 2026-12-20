@@ -446,7 +446,7 @@
   .tab.on {
     background: var(--surface);
     color: var(--text);
-    box-shadow: 0 1px 2px rgba(40, 32, 16, 0.08);
+    box-shadow: var(--shadow-xs);
   }
   .cnt {
     font-size: var(--fs-xs);
@@ -608,7 +608,7 @@
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    border: 1.5px solid #a9a193;
+    border: 1.5px solid var(--check);
     background: var(--surface);
     transition: border var(--t-fast) var(--ease);
   }

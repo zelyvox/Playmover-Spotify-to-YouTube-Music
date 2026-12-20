@@ -16,6 +16,12 @@
   import UpdateBanner from "$lib/components/UpdateBanner.svelte";
   import WhatsNew from "$lib/components/WhatsNew.svelte";
   import { whatsNew } from "$lib/whatsnew.svelte";
+  import { theme, type ThemePref } from "$lib/theme.svelte";
+  const THEMES: { id: ThemePref; k: Key }[] = [
+    { id: "system", k: "settings.theme.system" },
+    { id: "light", k: "settings.theme.light" },
+    { id: "dark", k: "settings.theme.dark" },
+  ];
   import { updater } from "$lib/updater.svelte";
   import { t, i18n, LOCALES, type Key } from "$lib/i18n/index.svelte";
 
@@ -289,6 +295,21 @@
                   {#if i18n.locale === l.id}<Icon name="check" size={14} stroke={2.4} />{/if}
                 </button>
               {/each}
+              <div class="msep" role="presentation"></div>
+              <div class="mh"><Icon name="moon" size={14} /> {t("settings.theme")}</div>
+              <div class="seg3" role="radiogroup" aria-label={t("settings.theme")}>
+                {#each THEMES as th (th.id)}
+                  <button
+                    class="s3"
+                    class:on={theme.pref === th.id}
+                    role="radio"
+                    aria-checked={theme.pref === th.id}
+                    onclick={() => theme.set(th.id)}
+                  >
+                    {t(th.k)}
+                  </button>
+                {/each}
+              </div>
               {#if api.isTauri}
                 <div class="msep" role="presentation"></div>
                 <div class="mh"><Icon name="refresh" size={14} /> {t("upd.title")}</div>
@@ -428,7 +449,7 @@
     right: 0;
     border-radius: var(--r);
     background: var(--surface);
-    box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgba(40, 32, 16, 0.05);
+    box-shadow: 0 0 0 1px var(--line), var(--shadow-xs);
     opacity: 0;
     pointer-events: none;
     will-change: transform;
@@ -665,6 +686,37 @@
   .mi:disabled {
     opacity: 0.55;
     cursor: default;
+  }
+  .seg3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2px;
+    margin: 0 var(--s1) var(--s1);
+    padding: 2px;
+    border-radius: var(--r);
+    background: var(--bg-2);
+  }
+  .s3 {
+    height: 26px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: var(--fs-sm);
+    cursor: pointer;
+    transition:
+      background-color var(--t-fast) var(--ease-soft),
+      color var(--t-fast) var(--ease-soft);
+  }
+  .s3:hover {
+    color: var(--text);
+  }
+  .s3.on {
+    background: var(--surface);
+    color: var(--text);
+    font-weight: 600;
+    box-shadow: var(--shadow-xs);
   }
   .msep {
     height: 1px;

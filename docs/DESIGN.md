@@ -1,7 +1,13 @@
 # Nakil design system
 
 Direction **Kâğıt** ("paper"), chosen by the operator on 2026-12-20: a warm,
-light, paper-like canvas, ink-dark text and one ink-violet accent. Calm and
+light, paper-like canvas, ink-dark text and one ink-violet accent. Its dark
+counterpart **Erik** ("plum", added the same day at the operator's request):
+a warm plum-tinted dark with a lavender accent, the same violet lifted for a
+dark ground. The app follows the system theme by default; Settings →
+Appearance pins System / Light / Dark (`nakil.theme` in localStorage,
+`src/lib/theme.svelte.ts`, applied before first paint by
+`static/theme-init.js`). Calm and
 professional: a desktop tool people use once to move their music and then
 close. All values live as CSS custom properties in `src/app.css`; components
 use the tokens, never raw colours.
@@ -44,6 +50,29 @@ use the tokens, never raw colours.
 | `--warn` | `#8F5B00` | Uncertain, needs review |
 | `--bad` | `#B4323F` | Not found, failed, destructive |
 | `--info` | `#24639A` | Cached, informational |
+
+### Dark (Erik)
+
+Same token names under `:root[data-theme="dark"]`; contrast measured on
+`--bg`.
+
+| Token | Value | Contrast |
+|---|---|---|
+| `--bg` / `--bg-2` | `#18141B` / `#131016` | |
+| `--surface` / `-2` / `-3` | `#201B24` / `#28222D` / `#332C39` | |
+| `--line` / `-2` / `-3` | `#2E2833` / `#3D3542` / `#4D4453` | |
+| `--text` | `#EFE9E2` | 15.1:1 |
+| `--text-2` | `#CFC6BD` | 10.8:1 |
+| `--muted` | `#A89E95` | 6.9:1 |
+| `--faint` | `#8F857C` | 5.0:1 |
+| `--accent` / `--on-accent` | `#B9A8FF` / `#1A1330` | 8.8:1 / 8.6:1 |
+| `--ok` / `--warn` / `--bad` / `--info` | `#6CCB98` / `#E6B566` / `#F2848A` / `#86BBEC` | ≥7.3:1 |
+
+Helper tokens kept per theme: `--line-3` (hover border), `--check`
+(checkbox and radio border), `--focus-ring`, `--selection`, `--scrollbar`,
+`--spinner-track`, `--bad-line`, `--bar-dim`, `--knob`, `--chev` (select
+arrow), `--hover`, `--press-bg`, `--scrim`, shadows. Components never use
+raw colours; the logo gradient is the only exception.
 
 Each status colour has a `-soft` tint (10%) for pill backgrounds; text on
 the tint uses the solid colour.
@@ -92,6 +121,7 @@ section title is larger than below it (24 / 12).
 ## Elevation
 
 - Cards: `--surface` + 1px `--line`, no shadow.
+- `--shadow-xs`: selected segment, switch knob, sidebar indicator.
 - `--shadow-pop`: menus and toasts.
 - `--shadow-dialog`: dialogs, over a `--scrim` backdrop.
 

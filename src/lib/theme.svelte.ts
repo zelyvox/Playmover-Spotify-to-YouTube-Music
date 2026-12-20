@@ -2,6 +2,9 @@
 // the user can pin one in settings. static/theme-init.js applies the same
 // rule before the first paint.
 
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { isTauri } from "./api";
+
 export type ThemePref = "system" | "light" | "dark";
 
 const STORE = "nakil.theme";
@@ -47,7 +50,11 @@ class Theme {
   }
 
   apply() {
-    document.documentElement.dataset.theme = this.dark ? "dark" : "light";
+    const mode = this.dark ? "dark" : "light";
+    document.documentElement.dataset.theme = mode;
+    // Windows paints the title bar from its own setting; keep it in step
+    // with the page so a light app never sits under a dark title bar.
+    if (isTauri) getCurrentWindow().setTheme(mode).catch(() => {});
   }
 }
 

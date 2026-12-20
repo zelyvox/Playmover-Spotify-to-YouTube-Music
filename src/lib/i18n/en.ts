@@ -217,6 +217,7 @@ export const en: Record<keyof typeof tr, string> = {
   "src.web.lead": "**open.spotify.com** opens in a separate window. Sign in as usual; Nakil reads your liked songs, playlists and albums straight away. No Premium needed.",
   "src.web.login": "Sign in with Spotify",
   "src.web.waiting": "Waiting for you to sign in in the window…",
+  "src.web.learning": "Signed in. Getting your library ready…",
   "src.web.reading": "Reading your library. Large libraries can take a minute or two.",
   "src.web.account": "Spotify account",
   "src.web.connected": "Connected",

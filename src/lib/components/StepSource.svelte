@@ -102,19 +102,25 @@
   // --- web player sign-in ---
   let webAccount = $state<SpotifyWebAccount | null>(null);
   let webBusy = $state<"" | "login" | "load" | "logout">("");
+  // Set once the window reports a signed-in session (it then reads a few pages).
+  let webLearning = $state(false);
   // The developer-app way lives under "Advanced" in the same panel.
   let showApi = $state(false);
 
   async function webLogin() {
     webBusy = "login";
+    webLearning = false;
+    const off = await api.onSpotifyWebStage((s) => (webLearning = s === "learning"));
     try {
       webAccount = await api.spotifyWebLogin();
     } catch (e) {
+      off();
       const kind = e && typeof e === "object" && "kind" in e ? String(e.kind) : "";
       if (kind !== "cancelled") app.error(e, t("src.web.loginError"));
       webBusy = "";
       return;
     }
+    off();
     // Straight on to the library: signing in is the whole step.
     await webLoad();
   }
@@ -436,8 +442,8 @@
       {#if webBusy === "login"}
         <div class="waiting" role="status">
           <span class="spinner"></span>
-          <span>{t("src.web.waiting")}</span>
-          <button class="btn sm" onclick={webCancel}>{t("common.cancel")}</button>
+          <span>{t(webLearning ? "src.web.learning" : "src.web.waiting")}</span>
+          {#if !webLearning}<button class="btn sm" onclick={webCancel}>{t("common.cancel")}</button>{/if}
         </div>
       {:else}
         <button class="btn primary" onclick={webLogin}>

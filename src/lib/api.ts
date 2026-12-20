@@ -166,6 +166,8 @@ async function on<T>(event: string, cb: (p: T) => void): Promise<Unlisten> {
 
 export const onMatchProgress = (cb: (p: MatchProgress) => void) => on("match-progress", cb);
 export const onTransferProgress = (cb: (p: TransferProgress) => void) => on("transfer-progress", cb);
+/** Spotify web sign-in: "learning" once signed in, while the library queries are learnt. */
+export const onSpotifyWebStage = (cb: (stage: string) => void) => on("spotify-web-stage", cb);
 
 // --- native helpers --------------------------------------------------------
 

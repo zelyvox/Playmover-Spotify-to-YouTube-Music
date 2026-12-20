@@ -36,7 +36,7 @@ pub struct AppState {
     auth_lock: Mutex<()>,
     jobs: Jobs,
     /// The Spotify web player's token from the in-app sign-in. Memory only.
-    spotify_web: Mutex<Option<spotify::web::WebToken>>,
+    spotify_web: Mutex<Option<spotify::web::WebSession>>,
 }
 
 impl AppState {
@@ -236,8 +236,8 @@ async fn spotify_web_login(
     app: AppHandle,
     st: State<'_, AppState>,
 ) -> AppResult<spotify::web::SpotifyWebAccount> {
-    let (token, account) = spotify::web::login(&app, &st.http).await?;
-    *st.spotify_web.lock().await = Some(token);
+    let (session, account) = spotify::web::login(&app, &st.http).await?;
+    *st.spotify_web.lock().await = Some(session);
     Ok(account)
 }
 
@@ -252,14 +252,11 @@ async fn spotify_web_load(app: AppHandle, st: State<'_, AppState>) -> AppResult<
     // Held for the whole read: one reader at a time, and the token it ends
     // with (maybe renewed) is the one kept.
     let mut slot = st.spotify_web.lock().await;
-    let token = match slot.take() {
-        Some(t) => t,
-        None => spotify::web::refresh(&app, &st.http)
-            .await?
-            .ok_or_else(|| AppError::Auth("not signed in to Spotify".into()))?,
-    };
-    let (lib, token) = spotify::web::load_library(&app, &st.http, token).await?;
-    *slot = Some(token);
+    let session = slot
+        .take()
+        .ok_or_else(|| AppError::Auth("not signed in to Spotify".into()))?;
+    let (lib, session) = spotify::web::load_library(&app, &st.http, session).await?;
+    *slot = Some(session);
     Ok(lib)
 }
 

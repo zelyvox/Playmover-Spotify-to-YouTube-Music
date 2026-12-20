@@ -215,6 +215,7 @@ export const tr = {
   "src.web.lead": "Ayrı bir pencerede **open.spotify.com** açılır. Her zamanki gibi giriş yap; Nakil beğendiğin şarkıları, çalma listelerini ve albümlerini hemen okur. Premium gerekmez.",
   "src.web.login": "Spotify ile giriş yap",
   "src.web.waiting": "Giriş penceresinde oturum açmanı bekliyoruz…",
+  "src.web.learning": "Giriş tamam. Kitaplığın hazırlanıyor…",
   "src.web.reading": "Kitaplığın okunuyor. Büyük kitaplıklarda bir iki dakika sürebilir.",
   "src.web.account": "Spotify hesabı",
   "src.web.connected": "Bağlı",

@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter};
 use tokio::sync::Mutex;
 
 use crate::error::{AppError, AppResult};
-use crate::matcher::{build_query, pick, track_key};
+use crate::matcher::{album_key, album_query, build_query, pick, pick_album, track_key};
 use crate::model::*;
 use crate::store::{CachedMatch, PlaylistSync, Store};
 use crate::ytmusic::client::{ADD_BATCH, YtmClient};
@@ -339,6 +339,7 @@ pub async fn run_transfer(
             PlanKind::Playlist => {
                 transfer_playlist(app, client, store, &cancel, job_id, &item).await
             }
+            PlanKind::Albums => transfer_albums(app, client, store, &cancel, job_id, &item).await,
         };
         match out.flow {
             Flow::Next => report.items.push(out.report),
@@ -374,7 +375,7 @@ async fn transfer_liked(
         playlist_id: None,
         added: 0,
         failed: 0,
-        error: None,
+        error: None,        missing_albums: Vec::new(),
     };
     let liked = store.lock().await.data.liked.clone();
     let todo: Vec<_> = entries(item)
@@ -412,6 +413,82 @@ async fn transfer_liked(
     finish(rep, stop, saved, total)
 }
 
+/// Find each saved album on YT Music and save it to the library. Albums
+/// that are not found go to `missing_albums` (shown in the missing report).
+async fn transfer_albums(
+    app: &AppHandle,
+    client: &YtmClient,
+    store: &Mutex<Store>,
+    cancel: &AtomicBool,
+    job: &str,
+    item: &PlanItem,
+) -> Outcome {
+    let mut rep = ItemReport {
+        kind: PlanKind::Albums,
+        name: item.name.clone(),
+        playlist_id: None,
+        added: 0,
+        failed: 0,
+        error: None,
+        missing_albums: Vec::new(),
+    };
+    let saved_before = store.lock().await.data.albums.clone();
+    let mut seen = std::collections::HashSet::new();
+    let todo: Vec<(&Album, String)> = item
+        .albums
+        .iter()
+        .map(|a| (a, album_key(a)))
+        .filter(|(_, k)| seen.insert(k.clone()))
+        .filter(|(_, k)| !item.only_new || !saved_before.contains(k))
+        .collect();
+    let total = todo.len() as u32;
+    let mut stop = None;
+    for (i, (album, key)) in todo.iter().enumerate() {
+        if cancel.load(Ordering::SeqCst) {
+            stop = Some(AppError::Cancelled);
+            break;
+        }
+        let found = match client.search_albums(&album_query(album)).await {
+            Ok(c) => pick_album(album, &c),
+            Err(e) if matches!(flow_for(&e), Flow::Next) => None,
+            Err(e) => {
+                stop = Some(e);
+                break;
+            }
+        };
+        match found {
+            Some((yt, _)) => match client.save_album(&yt.playlist_id).await {
+                Ok(()) => {
+                    rep.added += 1;
+                    store.lock().await.data.albums.insert(key.clone());
+                }
+                Err(e) if matches!(flow_for(&e), Flow::Next) => {
+                    rep.failed += 1;
+                    rep.missing_albums.push((*album).clone());
+                }
+                Err(e) => {
+                    stop = Some(e);
+                    break;
+                }
+            },
+            None => {
+                rep.failed += 1;
+                rep.missing_albums.push((*album).clone());
+            }
+        }
+        if (i + 1) % 10 == 0 || i + 1 == todo.len() {
+            progress(app, job, &item.name, i as u32 + 1, total, "saving");
+            if let Err(e) = store.lock().await.save() {
+                stop = Some(e);
+                break;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(150)).await;
+    }
+    let saved = store.lock().await.save();
+    finish(rep, stop, saved, total)
+}
+
 async fn transfer_playlist(
     app: &AppHandle,
     client: &YtmClient,
@@ -426,7 +503,7 @@ async fn transfer_playlist(
         playlist_id: None,
         added: 0,
         failed: 0,
-        error: None,
+        error: None,        missing_albums: Vec::new(),
     };
     let prior = match &item.source_id {
         Some(id) => store.lock().await.data.playlists.get(id).cloned(),
@@ -585,6 +662,7 @@ pub fn save_report_csv(path: &std::path::Path, report: &TransferReport) -> AppRe
         let kind = match i.kind {
             PlanKind::Liked => "liked",
             PlanKind::Playlist => "playlist",
+            PlanKind::Albums => "albums",
         };
         write_row(
             &mut w,
@@ -681,6 +759,7 @@ mod tests {
             track_keys: keys.iter().map(|s| s.to_string()).collect(),
             source_id: None,
             only_new: false,
+            albums: Vec::new(),
         }
     }
 
@@ -724,6 +803,7 @@ mod tests {
             added: 3,
             failed: 0,
             error: None,
+            missing_albums: Vec::new(),
         };
         let out = finish(
             rep.clone(),
@@ -771,6 +851,7 @@ mod tests {
                 added: 1,
                 failed: 0,
                 error: None,
+                missing_albums: Vec::new(),
             }],
             cancelled: false,
         };

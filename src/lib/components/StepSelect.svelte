@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { slide } from "svelte/transition";
-  import { app, LIKED_ID, TOP100_ID } from "$lib/state.svelte";
+  import { app, ALBUMS_ID, LIKED_ID, TOP100_ID } from "$lib/state.svelte";
   import * as api from "$lib/api";
   import { t } from "$lib/i18n/index.svelte";
-  import type { Privacy, Track } from "$lib/types";
+  import type { Album, Privacy, Track } from "$lib/types";
   import Icon from "./Icon.svelte";
 
   interface Row {
@@ -13,6 +13,8 @@
     owner: string | null;
     tracks: Track[];
     liked: boolean;
+    /** Set only on the saved-albums row. */
+    albums: Album[] | null;
   }
 
   let query = $state("");
@@ -22,8 +24,10 @@
     const lib = app.library;
     if (!lib) return [];
     const out: Row[] = [];
-    if (lib.liked.length) out.push({ id: LIKED_ID, name: t("liked.name"), owner: null, tracks: lib.liked, liked: true });
-    for (const p of lib.playlists) out.push({ id: p.id, name: p.name, owner: p.owner, tracks: p.tracks, liked: false });
+    if (lib.liked.length) out.push({ id: LIKED_ID, name: t("liked.name"), owner: null, tracks: lib.liked, liked: true, albums: null });
+    if (lib.albums?.length)
+      out.push({ id: ALBUMS_ID, name: t("albums.name"), owner: null, tracks: [], liked: false, albums: lib.albums });
+    for (const p of lib.playlists) out.push({ id: p.id, name: p.name, owner: p.owner, tracks: p.tracks, liked: false, albums: null });
     return out;
   });
 
@@ -33,7 +37,8 @@
     return rows.filter(
       (r) =>
         r.name.toLocaleLowerCase().includes(q) ||
-        r.tracks.some((tr) => tr.title.toLocaleLowerCase().includes(q) || tr.artists.some((a) => a.toLocaleLowerCase().includes(q))),
+        r.tracks.some((tr) => tr.title.toLocaleLowerCase().includes(q) || tr.artists.some((a) => a.toLocaleLowerCase().includes(q))) ||
+        (r.albums ?? []).some((al) => al.title.toLocaleLowerCase().includes(q) || al.artists.some((a) => a.toLocaleLowerCase().includes(q))),
     );
   });
 
@@ -97,13 +102,13 @@
           bind:checked={app.selected[r.id]}
           aria-label={t("sel.include", { name: r.name })}
         />
-        <div class="cover" class:liked={r.liked} class:top={r.id === TOP100_ID}>
-          <Icon name={r.liked ? "heart" : r.id === TOP100_ID ? "chart" : "music"} size={18} />
+        <div class="cover" class:liked={r.liked} class:top={r.id === TOP100_ID} class:albums={!!r.albums}>
+          <Icon name={r.liked ? "heart" : r.albums ? "disc" : r.id === TOP100_ID ? "chart" : "music"} size={18} />
         </div>
         <label class="meta" for="sel-{r.id}">
           <span class="nm">{r.name}</span>
           <span class="sub">
-            {t("common.songs", { n: r.tracks.length })}{#if r.owner}<span class="dot">·</span>{r.owner}{/if}
+            {r.albums ? t("albums.count", { n: r.albums.length }) : t("common.songs", { n: r.tracks.length })}{#if r.owner}<span class="dot">·</span>{r.owner}{/if}
           </span>
         </label>
         <div class="badges">
@@ -114,7 +119,9 @@
             {/if}
           {/if}
         </div>
-        {#if !r.liked || app.likedMode === "playlist"}
+        {#if r.albums}
+          <span class="pill neutral" title={t("albums.hint")}>{t("albums.toLibrary")}</span>
+        {:else if !r.liked || app.likedMode === "playlist"}
           <select class="select privacy" bind:value={app.privacy[r.id]} disabled={!on} aria-label={t("sel.privacy")}>
             {#each PRIVACY as p (p.v)}
               <option value={p.v}>{t(p.k)}</option>
@@ -151,6 +158,14 @@
       {#if open[r.id]}
         <div class="preview" transition:slide={{ duration: 180 }}>
           <ol>
+            {#each (r.albums ?? []).slice(0, 60) as al, i (i)}
+              <li>
+                <span class="n">{i + 1}</span>
+                <span class="tt">{al.title}</span>
+                <span class="ta">{al.artists.join(", ")}</span>
+                <span class="td"></span>
+              </li>
+            {/each}
             {#each r.tracks.slice(0, 60) as tr, i (i)}
               <li>
                 <span class="n">{i + 1}</span>
@@ -160,8 +175,8 @@
               </li>
             {/each}
           </ol>
-          {#if r.tracks.length > 60}
-            <p class="more faint">{t("sel.more", { n: r.tracks.length - 60 })}</p>
+          {#if Math.max(r.tracks.length, r.albums?.length ?? 0) > 60}
+            <p class="more faint">{t("sel.more", { n: Math.max(r.tracks.length, r.albums?.length ?? 0) - 60 })}</p>
           {/if}
         </div>
       {/if}
@@ -255,6 +270,10 @@
   }
   .cover.liked {
     background: linear-gradient(135deg, rgba(62, 212, 155, 0.35), rgba(159, 140, 255, 0.35));
+    color: #fff;
+  }
+  .cover.albums {
+    background: linear-gradient(135deg, rgba(108, 184, 240, 0.4), rgba(159, 140, 255, 0.35));
     color: #fff;
   }
   .cover.top {

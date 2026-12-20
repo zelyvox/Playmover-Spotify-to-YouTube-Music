@@ -24,6 +24,10 @@ scratch; no code is taken from other projects.
 5. **Transfer**: create playlists (private by default) and add matched
    videos in batches; liked songs are rated LIKE. A report is shown and can
    be saved as CSV.
+6. **Saved albums** (export and API): each album is searched on YT Music
+   (albums filter), scored on title (edition notes ignored) and artist, and
+   saved to the library (the like endpoint on its `OLAK5uy_` playlist).
+   Albums not found go to the missing report.
 
 ## Rust modules (`src-tauri/src/`)
 

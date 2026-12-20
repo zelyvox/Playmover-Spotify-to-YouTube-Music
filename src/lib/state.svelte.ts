@@ -30,6 +30,8 @@ export type LikedMode = "like" | "playlist";
 export type SourceKind = "" | "export" | "link" | "api";
 export type View = "wizard" | "report";
 export const LIKED_ID = "__liked__";
+/** Selection id of the saved-albums row. */
+export const ALBUMS_ID = "__albums__";
 export const TOP100_ID = "__top100__";
 
 export interface Toast {
@@ -115,7 +117,8 @@ class AppState {
     if (i === 2) return true;
     if (this.selectionCount === 0) return false;
     if (i === 3) return true;
-    return !this.matching && this.matchRows.length > 0 && this.unmatchedTracks.length === 0;
+    // Albums are matched during the transfer, so an albums-only selection can go on.
+    return !this.matching && (this.matchRows.length > 0 || this.albumsSelected) && this.unmatchedTracks.length === 0;
   }
 
   get canLeaveSource() {
@@ -124,7 +127,11 @@ class AppState {
 
   get trackTotal() {
     if (!this.library) return 0;
-    return this.library.liked.length + this.library.playlists.reduce((n, p) => n + p.tracks.length, 0);
+    return (
+      this.library.liked.length +
+      (this.library.albums?.length ?? 0) +
+      this.library.playlists.reduce((n, p) => n + p.tracks.length, 0)
+    );
   }
 
   // --- source --------------------------------------------------------------
@@ -133,7 +140,7 @@ class AppState {
     this.library = lib;
     this.source = source;
     this.listening = report;
-    this.selected = { [LIKED_ID]: lib.liked.length > 0 };
+    this.selected = { [LIKED_ID]: lib.liked.length > 0, [ALBUMS_ID]: (lib.albums?.length ?? 0) > 0 };
     this.privacy = { [LIKED_ID]: "PRIVATE" };
     for (const p of lib.playlists) {
       this.selected[p.id] = true;
@@ -146,7 +153,7 @@ class AppState {
 
   /** Add (or replace) one playlist without dropping earlier match results. */
   addPlaylist(p: Playlist, source: SourceKind = "link") {
-    const lib = this.library ?? { liked: [], playlists: [], skipped: 0 };
+    const lib = this.library ?? { liked: [], playlists: [], albums: [], skipped: 0 };
     const existing = lib.playlists.findIndex((x) => x.id === p.id);
     if (existing >= 0) lib.playlists[existing] = p;
     else lib.playlists.push(p);
@@ -216,8 +223,14 @@ class AppState {
     if (!this.library) return 0;
     return (
       (this.selected[LIKED_ID] && this.library.liked.length ? 1 : 0) +
+      (this.albumsSelected ? 1 : 0) +
       this.library.playlists.filter((p) => this.selected[p.id]).length
     );
+  }
+
+  /** Saved albums are part of the selection. */
+  get albumsSelected() {
+    return !!this.selected[ALBUMS_ID] && (this.library?.albums?.length ?? 0) > 0;
   }
 
   // --- matching ------------------------------------------------------------
@@ -311,7 +324,22 @@ class AppState {
         ...syncFields(p.id),
       });
     }
-    return { items: items.filter((i) => i.videoIds.length > 0) };
+    const out = items.filter((i) => i.videoIds.length > 0);
+    if (this.albumsSelected) {
+      out.push({
+        kind: "albums",
+        name: t("albums.name"),
+        description: null,
+        privacy: "PRIVATE",
+        videoIds: [],
+        trackKeys: [],
+        sourceId: null,
+        // Albums saved earlier are skipped (saving twice changes nothing).
+        onlyNew: true,
+        albums: lib.albums,
+      });
+    }
+    return { items: out };
   }
 
   /** Selected tracks that will not be transferred, with the lists they came from. */
@@ -339,6 +367,11 @@ class AppState {
         playlist: (lists.get(row.key) ?? []).join(", "),
         reason: skipped ? "skipped" : "not_found",
       });
+    }
+    for (const it of this.report?.items ?? []) {
+      for (const a of it.missingAlbums ?? []) {
+        out.push({ title: a.title, artists: a.artists, playlist: t("albums.name"), reason: "not_found" });
+      }
     }
     return out;
   }

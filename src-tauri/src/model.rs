@@ -16,6 +16,16 @@ pub struct Track {
     pub uri: Option<String>,
 }
 
+/// A saved ("liked") album from a Spotify source.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Album {
+    pub title: String,
+    pub artists: Vec<String>,
+    /// `spotify:album:...` when known.
+    pub uri: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Playlist {
@@ -31,6 +41,9 @@ pub struct Playlist {
 pub struct Library {
     pub liked: Vec<Track>,
     pub playlists: Vec<Playlist>,
+    /// Saved albums.
+    #[serde(default)]
+    pub albums: Vec<Album>,
     /// Entries skipped while reading (local files, podcast episodes, broken rows).
     pub skipped: u32,
 }
@@ -48,6 +61,19 @@ pub struct SpotifyApiStatus {
 pub struct YtmAccount {
     pub name: Option<String>,
     pub handle: Option<String>,
+}
+
+/// An album result from YouTube Music search.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct YtmAlbum {
+    /// `MPREb_...`
+    pub browse_id: String,
+    /// `OLAK5uy_...`: what "save album to library" acts on.
+    pub playlist_id: String,
+    pub title: String,
+    pub artists: Vec<String>,
+    pub year: Option<String>,
 }
 
 /// A song result from YouTube Music search.
@@ -94,6 +120,8 @@ pub struct MatchResult {
 pub enum PlanKind {
     Playlist,
     Liked,
+    /// Saved albums: each is found on YT Music and saved to the library.
+    Albums,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -122,6 +150,9 @@ pub struct PlanItem {
     /// Smart sync: append only tracks not transferred before, into the earlier YT playlist.
     #[serde(default)]
     pub only_new: bool,
+    /// `PlanKind::Albums` only: the albums to save.
+    #[serde(default)]
+    pub albums: Vec<Album>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -139,6 +170,9 @@ pub struct ItemReport {
     pub added: u32,
     pub failed: u32,
     pub error: Option<String>,
+    /// `PlanKind::Albums` only: albums not found on YT Music.
+    #[serde(default)]
+    pub missing_albums: Vec<Album>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

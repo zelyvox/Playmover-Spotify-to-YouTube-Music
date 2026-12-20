@@ -8,7 +8,7 @@ use regex::Regex;
 use strsim::normalized_levenshtein;
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
-use crate::model::{MatchResult, MatchStatus, Track, YtmSong};
+use crate::model::{Album, MatchResult, MatchStatus, Track, YtmAlbum, YtmSong};
 
 /// Confidence at or above this is `Matched`.
 pub const MATCHED: f32 = 0.80;
@@ -331,6 +331,80 @@ pub fn pick(t: &Track, candidates: Vec<YtmSong>) -> MatchResult {
     }
 }
 
+// --- albums ------------------------------------------------------------
+
+/// An album counts as found at or above this score.
+pub const ALBUM_MATCH: f32 = 0.78;
+const ALBUM_W_TITLE: f32 = 0.6;
+const ALBUM_W_ARTIST: f32 = 0.4;
+
+fn re_edition() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    re(
+        &R,
+        r"(?i)\b(?:edition|anniversary|expanded|special|collector'?s|version|remaster(?:ed)?)\b",
+    )
+}
+
+/// Album title without edition notes in brackets or after a dash
+/// ("Karma (Deluxe Edition)", "OK Computer - 20th Anniversary").
+fn album_title(s: &str) -> String {
+    let folded = fold(s);
+    let bracket = re_bracket();
+    let without: String = bracket
+        .replace_all(&folded, |c: &regex::Captures| {
+            if re_edition().is_match(&c[0]) || is_decoration(&c[0]) {
+                " ".to_string()
+            } else {
+                c[0].to_string()
+            }
+        })
+        .into_owned();
+    let head = match without.split_once(" - ") {
+        Some((h, tail)) if re_edition().is_match(tail) || is_decoration(tail) => h.to_string(),
+        _ => without,
+    };
+    clean_punct(&strip_decorations(&head))
+}
+
+/// Stable smart-sync key of a saved album.
+pub fn album_key(a: &Album) -> String {
+    match a.uri.as_deref() {
+        Some(u) if u.starts_with("spotify:album:") => u.to_string(),
+        _ => format!(
+            "a:{}|{}",
+            album_title(&a.title),
+            a.artists.first().map(|x| normalize_artist(x)).unwrap_or_default()
+        ),
+    }
+}
+
+pub fn album_query(a: &Album) -> String {
+    format!("{} {}", a.title, a.artists.first().map(String::as_str).unwrap_or(""))
+        .trim()
+        .to_string()
+}
+
+pub fn album_score(a: &Album, c: &YtmAlbum) -> f32 {
+    let title = text_sim(&album_title(&a.title), &album_title(&c.title));
+    let artist = if c.artists.is_empty() {
+        0.0
+    } else {
+        artist_sim(&a.artists, &c.artists)
+    };
+    ALBUM_W_TITLE * title + ALBUM_W_ARTIST * artist
+}
+
+/// Best candidate at or above `ALBUM_MATCH`, with its score.
+pub fn pick_album(a: &Album, candidates: &[YtmAlbum]) -> Option<(YtmAlbum, f32)> {
+    candidates
+        .iter()
+        .map(|c| (c, album_score(a, c)))
+        .filter(|(_, s)| *s >= ALBUM_MATCH)
+        .max_by(|x, y| x.1.total_cmp(&y.1))
+        .map(|(c, s)| (c.clone(), s))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -591,5 +665,48 @@ mod tests {
         assert_eq!(build_query(&t), "Song (Remix)");
         let t = tr("Song  feat. X", &["A"], None);
         assert_eq!(build_query(&t), "A Song");
+    }
+
+    fn alb(title: &str, artist: &str) -> Album {
+        Album {
+            title: title.into(),
+            artists: vec![artist.into()],
+            uri: None,
+        }
+    }
+
+    fn yta(title: &str, artist: &str) -> YtmAlbum {
+        YtmAlbum {
+            browse_id: "MPREb_x".into(),
+            playlist_id: "OLAK5uy_x".into(),
+            title: title.into(),
+            artists: vec![artist.into()],
+            year: None,
+        }
+    }
+
+    #[test]
+    fn album_editions_match_the_plain_album() {
+        let a = alb("Karma (Deluxe Edition)", "Tarkan");
+        assert!(album_score(&a, &yta("Karma", "Tarkan")) > 0.95);
+        let b = alb("OK Computer - 20th Anniversary Edition", "Radiohead");
+        assert!(album_score(&b, &yta("OK Computer", "Radiohead")) > 0.95);
+    }
+
+    #[test]
+    fn album_pick_rejects_wrong_artist_or_title() {
+        let a = alb("Karma", "Tarkan");
+        assert!(pick_album(&a, &[yta("Karma", "Arctic Monkeys")]).is_none());
+        assert!(pick_album(&a, &[yta("Ölürüm Sana", "Tarkan")]).is_none());
+        let picked = pick_album(&a, &[yta("Karma Police", "Radiohead"), yta("Karma", "Tarkan")]);
+        assert_eq!(picked.unwrap().0.artists, vec!["Tarkan".to_string()]);
+    }
+
+    #[test]
+    fn album_key_prefers_uri() {
+        let mut a = alb("Karma", "Tarkan");
+        assert!(album_key(&a).starts_with("a:"));
+        a.uri = Some("spotify:album:abc".into());
+        assert_eq!(album_key(&a), "spotify:album:abc");
     }
 }

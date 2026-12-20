@@ -88,6 +88,16 @@ export const en: Record<keyof typeof tr, string> = {
 
   "liked.name": "Liked songs",
   "liked.playlistName": "Spotify Liked",
+  "albums.name": "Saved albums",
+  "albums.count": "{n} album|{n} albums",
+  "albums.toLibrary": "Saved to library",
+  "albums.hint": "Each album is found on YouTube Music and saved to your library; matching happens during the transfer.",
+  "albums.saved": "{n} album saved to library|{n} albums saved to library",
+  "albums.notFound": "{n} album not found|{n} albums not found",
+  "xfer.msg.creating": "Creating the playlist",
+  "xfer.msg.adding": "Adding songs",
+  "xfer.msg.liking": "Liking",
+  "xfer.msg.saving": "Saving albums to library",
   "plan.description": "Transferred from Spotify with Nakil.",
 
   "privacy.private": "Private",

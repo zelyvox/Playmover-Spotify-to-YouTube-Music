@@ -17,9 +17,19 @@ export interface Playlist {
   tracks: Track[];
 }
 
+/** A saved ("liked") album. */
+export interface Album {
+  title: string;
+  artists: string[];
+  /** `spotify:album:...` when known. */
+  uri: string | null;
+}
+
 export interface Library {
   liked: Track[];
   playlists: Playlist[];
+  /** Saved albums (data export and API only). */
+  albums: Album[];
   skipped: number;
 }
 
@@ -60,7 +70,7 @@ export interface MatchResult {
   manual: boolean;
 }
 
-export type PlanKind = "playlist" | "liked";
+export type PlanKind = "playlist" | "liked" | "albums";
 export type Privacy = "PRIVATE" | "UNLISTED" | "PUBLIC";
 
 export interface PlanItem {
@@ -75,6 +85,8 @@ export interface PlanItem {
   sourceId?: string | null;
   /** Smart sync: append only tracks not transferred before, into the earlier YT playlist. */
   onlyNew: boolean;
+  /** `kind: "albums"` only: albums to save to the YT Music library. */
+  albums?: Album[];
 }
 
 export interface TransferPlan {
@@ -88,6 +100,8 @@ export interface ItemReport {
   added: number;
   failed: number;
   error: string | null;
+  /** `kind: "albums"` only: albums not found on YT Music. */
+  missingAlbums?: Album[];
 }
 
 export interface TransferReport {

@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use super::report::{Play, build_report};
 use crate::error::{AppError, AppResult};
-use crate::model::{ExportData, Library, Playlist, Track};
+use crate::model::{Album, ExportData, Library, Playlist, Track};
 
 /// Largest single export file we read (zip entry or file in a folder).
 /// Real files are far smaller (history comes in ~12 MB chunks); parsing
@@ -256,7 +256,11 @@ pub fn load_export(path: &Path) -> AppResult<ExportData> {
     };
     let report = build_report(&plays);
 
-    if library.liked.is_empty() && library.playlists.is_empty() && report.is_none() {
+    if library.liked.is_empty()
+        && library.playlists.is_empty()
+        && library.albums.is_empty()
+        && report.is_none()
+    {
         return Err(AppError::Input(
             "the export files contained no liked songs, playlists or listening history".into(),
         ));
@@ -284,6 +288,21 @@ fn parse_library(root: &Value, lib: &mut Library) {
                 album: s(it, "album"),
                 duration_ms: None,
                 isrc: None,
+                uri: s(it, "uri"),
+            }),
+            _ => lib.skipped += 1,
+        }
+    }
+    for it in root
+        .get("albums")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        match (s(it, "album"), s(it, "artist")) {
+            (Some(title), Some(artist)) => lib.albums.push(Album {
+                title,
+                artists: vec![artist],
                 uri: s(it, "uri"),
             }),
             _ => lib.skipped += 1,
@@ -531,6 +550,20 @@ mod tests {
         assert_eq!(read_limited(&b"0123456789"[..], "f", 10).unwrap().len(), 10);
         let e = read_limited(&b"0123456789x"[..], "f", 10).unwrap_err();
         assert!(matches!(e, AppError::Input(m) if m.contains("larger than")));
+    }
+
+    #[test]
+    fn library_albums() {
+        let v: Value = serde_json::from_str(
+            r#"{"tracks":[],"albums":[{"artist":"Tarkan","album":"Karma","uri":"spotify:album:1"},{"album":"No artist"}]}"#,
+        )
+        .unwrap();
+        let mut lib = Library::default();
+        parse_library(&v, &mut lib);
+        assert_eq!(lib.albums.len(), 1);
+        assert_eq!(lib.albums[0].title, "Karma");
+        assert_eq!(lib.albums[0].uri.as_deref(), Some("spotify:album:1"));
+        assert_eq!(lib.skipped, 1);
     }
 
     #[test]

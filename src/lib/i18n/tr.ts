@@ -86,6 +86,16 @@ export const tr = {
 
   "liked.name": "Beğenilen şarkılar",
   "liked.playlistName": "Spotify Beğenilenler",
+  "albums.name": "Beğenilen albümler",
+  "albums.count": "{n} albüm|{n} albüm",
+  "albums.toLibrary": "Kitaplığa eklenir",
+  "albums.hint": "Her albüm YouTube Music'te bulunup kitaplığına kaydedilir; aktarım sırasında eşleşir.",
+  "albums.saved": "{n} albüm kitaplığa eklendi|{n} albüm kitaplığa eklendi",
+  "albums.notFound": "{n} albüm bulunamadı|{n} albüm bulunamadı",
+  "xfer.msg.creating": "Liste oluşturuluyor",
+  "xfer.msg.adding": "Şarkılar ekleniyor",
+  "xfer.msg.liking": "Beğeniliyor",
+  "xfer.msg.saving": "Albümler kitaplığa ekleniyor",
   "plan.description": "Spotify'dan Nakil ile aktarıldı.",
 
   "privacy.private": "Gizli",

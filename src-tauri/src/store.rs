@@ -38,6 +38,9 @@ pub struct SyncData {
     /// Track keys already liked on YT Music.
     #[serde(default)]
     pub liked: BTreeSet<String>,
+    /// Album keys already saved to the YT Music library.
+    #[serde(default)]
+    pub albums: BTreeSet<String>,
 }
 
 pub struct Store {

@@ -8,11 +8,13 @@ use serde_json::{Value, json};
 
 use super::auth::{BrowserAuth, anonymous_headers, request_headers};
 use crate::error::{AppError, AppResult};
-use crate::model::{Privacy, YtmAccount, YtmSong};
+use crate::model::{Privacy, YtmAccount, YtmAlbum, YtmSong};
 
 const BASE: &str = "https://music.youtube.com/youtubei/v1/";
 /// Songs filter, no scope, spelling correction on.
 const SONGS_PARAMS: &str = "EgWKAQIIAWoMEA4QChADEAQQCRAF";
+/// Search filter: albums only.
+const ALBUMS_PARAMS: &str = "EgWKAQIYAWoMEA4QChADEAQQCRAF";
 /// Items per `browse/edit_playlist` call. The endpoint has no documented
 /// limit; small batches keep a failure cheap to retry.
 pub const ADD_BATCH: usize = 50;
@@ -260,6 +262,24 @@ impl YtmClient {
         }
     }
 
+    pub async fn search_albums(&self, query: &str) -> AppResult<Vec<YtmAlbum>> {
+        let body = json!({ "query": query, "params": ALBUMS_PARAMS });
+        let resp = self.post("search", body, false, Retry::Safe).await?;
+        Ok(parse_album_search(&resp))
+    }
+
+    /// "Save album to library": the like endpoint on the album's playlist.
+    pub async fn save_album(&self, playlist_id: &str) -> AppResult<()> {
+        self.post(
+            "like/like",
+            json!({ "target": { "playlistId": playlist_id } }),
+            true,
+            Retry::Safe,
+        )
+        .await
+        .map(|_| ())
+    }
+
     pub async fn like(&self, video_id: &str) -> AppResult<()> {
         self.post(
             "like/like",
@@ -339,6 +359,76 @@ pub fn parse_search(v: &Value) -> Vec<YtmSong> {
         }
     }
     out
+}
+
+/// Album results of a filtered (albums) search.
+pub fn parse_album_search(v: &Value) -> Vec<YtmAlbum> {
+    let mut out = Vec::new();
+    let sections = v
+        .pointer("/contents/tabbedSearchResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents")
+        .and_then(Value::as_array);
+    for section in sections.into_iter().flatten() {
+        let items = section
+            .pointer("/musicShelfRenderer/contents")
+            .and_then(Value::as_array);
+        for item in items.into_iter().flatten() {
+            if let Some(a) = item
+                .get("musicResponsiveListItemRenderer")
+                .and_then(parse_album)
+            {
+                out.push(a);
+            }
+        }
+    }
+    out
+}
+
+/// One album row: title, artists (artist-page runs), year, the `MPRE` browse
+/// id and the `OLAK5uy_` playlist id that saving to the library needs.
+pub fn parse_album(r: &Value) -> Option<YtmAlbum> {
+    let browse_id = r
+        .pointer("/navigationEndpoint/browseEndpoint/browseId")
+        .and_then(Value::as_str)
+        .filter(|id| id.starts_with("MPRE"))?
+        .to_string();
+    let playlist_id = r
+        .pointer("/overlay/musicItemThumbnailOverlayRenderer/content/musicPlayButtonRenderer/playNavigationEndpoint/watchPlaylistEndpoint/playlistId")
+        .and_then(Value::as_str)
+        .filter(|id| id.starts_with("OLAK"))?
+        .to_string();
+    let col = |i: usize| {
+        r.pointer(&format!(
+            "/flexColumns/{i}/musicResponsiveListItemFlexColumnRenderer/text"
+        ))
+    };
+    let title = col(0)
+        .and_then(|t| t.pointer("/runs/0/text"))
+        .and_then(Value::as_str)?
+        .trim()
+        .to_string();
+    let mut artists = Vec::new();
+    let mut year = None;
+    for run in col(1).map(text_runs).unwrap_or_default() {
+        let Some(text) = run.get("text").and_then(Value::as_str).map(str::trim) else {
+            continue;
+        };
+        let is_artist = run
+            .pointer("/navigationEndpoint/browseEndpoint/browseEndpointContextSupportedConfigs/browseEndpointContextMusicConfig/pageType")
+            .and_then(Value::as_str)
+            == Some("MUSIC_PAGE_TYPE_ARTIST");
+        if is_artist {
+            artists.push(text.to_string());
+        } else if text.len() == 4 && text.chars().all(|c| c.is_ascii_digit()) {
+            year = Some(text.to_string());
+        }
+    }
+    Some(YtmAlbum {
+        browse_id,
+        playlist_id,
+        title,
+        artists,
+        year,
+    })
 }
 
 fn duration_re() -> &'static Regex {
@@ -606,6 +696,23 @@ mod tests {
         hold.abort();
     }
 
+    /// Live, read-only, no login: `cargo test -- --ignored live_album_search`.
+    #[tokio::test]
+    #[ignore]
+    async fn live_album_search() {
+        let c = YtmClient::new(reqwest::Client::new(), None);
+        let found = c.search_albums("Karma Tarkan").await.unwrap();
+        println!("{found:#?}");
+        let a = crate::model::Album {
+            title: "Karma (Deluxe Edition)".into(),
+            artists: vec!["Tarkan".into()],
+            uri: None,
+        };
+        let (best, score) = crate::matcher::pick_album(&a, &found).expect("Karma found");
+        assert!(best.playlist_id.starts_with("OLAK") && best.browse_id.starts_with("MPRE"));
+        assert!(score > 0.9, "{score}");
+    }
+
     /// Live, read-only, no login: `cargo test -- --ignored live_search`.
     #[tokio::test]
     #[ignore]
@@ -620,3 +727,4 @@ mod tests {
         );
     }
 }
+

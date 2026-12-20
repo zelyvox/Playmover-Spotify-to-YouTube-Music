@@ -143,6 +143,12 @@ const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => 
 function sampleLibrary(): Library {
   return {
     liked: pick(0, 1, 4, 6, 13, 16, 17, 24, 26, 27, 28, 29, 31, 34, 36, 39, 41, 42, 43, 44, 45, 49, 52, 53, 55, 58),
+    albums: [
+      { title: "Karma", artists: ["Tarkan"], uri: null },
+      { title: "Gülümse", artists: ["Sezen Aksu"], uri: null },
+      { title: "AM", artists: ["Arctic Monkeys"], uri: null },
+      { title: "Kayıp Albüm (Demo)", artists: ["Bilinmeyen Grup"], uri: null },
+    ],
     playlists: [
       { id: "37i9yol", name: "Yol Şarkıları", owner: "sen", tracks: pick(0, 3, 4, 9, 14, 23, 25, 26, 32, 33, 46, 50, 53) },
       { id: "37i9gece", name: "Gece Çalışma", owner: "sen", tracks: pick(24, 30, 31, 39, 41, 47, 55, 56, 57, 58, 59, 60, 61) },
@@ -353,6 +359,23 @@ export async function runTransfer(jobId: string, plan: TransferPlan): Promise<Tr
   cancelled.delete(jobId);
   const report: TransferReport = { items: [], cancelled: false };
   for (const item of plan.items) {
+    if (item.kind === "albums") {
+      const albums = item.albums ?? [];
+      emit<TransferProgress>("transfer-progress", { jobId, item: item.name, done: 0, total: albums.length, message: "saving" });
+      await sleep(700);
+      const missing = albums.filter((a) => a.title.includes("Demo"));
+      emit<TransferProgress>("transfer-progress", { jobId, item: item.name, done: albums.length, total: albums.length, message: "saving" });
+      report.items.push({
+        kind: "albums",
+        name: item.name,
+        playlistId: null,
+        added: albums.length - missing.length,
+        failed: missing.length,
+        error: null,
+        missingAlbums: missing,
+      });
+      continue;
+    }
     const total = item.videoIds.length;
     let added = 0;
     let failed = 0;

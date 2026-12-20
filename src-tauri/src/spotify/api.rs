@@ -12,7 +12,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 use crate::error::{AppError, AppResult};
-use crate::model::{Library, Playlist, SpotifyApiStatus, Track};
+use crate::model::{Album, Library, Playlist, SpotifyApiStatus, Track};
 use crate::secrets;
 use crate::ytmusic::client::{MAX_BODY, read_capped};
 
@@ -517,6 +517,31 @@ pub fn logout() -> AppResult<()> {
     secrets::delete(KEY_CLIENT)
 }
 
+/// `album` object of `/me/albums` → `Album`.
+fn album_from_json(a: &Value) -> Option<Album> {
+    let title = a.get("name").and_then(Value::as_str)?.trim();
+    if title.is_empty() {
+        return None;
+    }
+    let artists: Vec<String> = a
+        .get("artists")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|x| x.get("name").and_then(Value::as_str))
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if artists.is_empty() {
+        return None;
+    }
+    Some(Album {
+        title: title.to_string(),
+        artists,
+        uri: a.get("uri").and_then(Value::as_str).map(String::from),
+    })
+}
+
 pub async fn load_library(http: &reqwest::Client) -> AppResult<Library> {
     let mut s = Session::open(http).await?;
     let mut lib = Library::default();
@@ -532,6 +557,23 @@ pub async fn load_library(http: &reqwest::Client) -> AppResult<Library> {
         {
             match it.get("track").and_then(track_from_json) {
                 Some(t) => lib.liked.push(t),
+                None => lib.skipped += 1,
+            }
+        }
+        next = next_page(&page);
+    }
+
+    let mut next = Some(format!("{API}/me/albums?limit=50&offset=0"));
+    while let Some(url) = next {
+        let page = s.get(&url).await?;
+        for it in page
+            .get("items")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            match it.get("album").and_then(album_from_json) {
+                Some(a) => lib.albums.push(a),
                 None => lib.skipped += 1,
             }
         }

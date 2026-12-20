@@ -11,6 +11,14 @@
   const totalSongs = $derived(plan.items.reduce((n, i) => n + i.videoIds.length, 0));
   const missing: MissingRow[] = $derived(app.report ? app.missingRows() : []);
 
+  const ICON = { liked: "heart", playlist: "list", albums: "disc" } as const;
+  const MSG: Record<string, Key> = {
+    creating: "xfer.msg.creating",
+    adding: "xfer.msg.adding",
+    liking: "xfer.msg.liking",
+    saving: "xfer.msg.saving",
+  };
+
   const PRIV: Record<Privacy, Key> = {
     PRIVATE: "privacy.private",
     UNLISTED: "privacy.unlisted",
@@ -99,12 +107,16 @@
       {#each plan.items as it (it.sourceId ?? it.name)}
         {@const sync = it.sourceId ? app.sync[it.sourceId] : undefined}
         <li class="it">
-          <span class="ic" class:liked={it.kind === "liked"}><Icon name={it.kind === "liked" ? "heart" : "list"} size={16} /></span>
+          <span class="ic" class:liked={it.kind === "liked"}><Icon name={ICON[it.kind]} size={16} /></span>
           <div class="im">
             <span class="nm">{it.name}</span>
             <span class="sub">
-              {t("common.songs", { n: it.videoIds.length })} ·
-              {it.kind === "liked" ? t("xfer.asLikes") : t(PRIV[it.privacy])}
+              {#if it.kind === "albums"}
+                {t("albums.count", { n: it.albums?.length ?? 0 })} · {t("albums.toLibrary")}
+              {:else}
+                {t("common.songs", { n: it.videoIds.length })} ·
+                {it.kind === "liked" ? t("xfer.asLikes") : t(PRIV[it.privacy])}
+              {/if}
             </span>
           </div>
           {#if sync?.previouslyTransferred && it.sourceId}
@@ -157,12 +169,12 @@
     {#if app.report}
       {#each app.report.items as it (it.name)}
         <div class="rep">
-          <span class="ic" class:liked={it.kind === "liked"}><Icon name={it.kind === "liked" ? "heart" : "list"} size={16} /></span>
+          <span class="ic" class:liked={it.kind === "liked"}><Icon name={ICON[it.kind]} size={16} /></span>
           <div class="im">
             <span class="nm">{it.name}</span>
             <span class="sub">
-              <span class="okc">{t("xfer.added", { n: it.added })}</span>
-              {#if it.failed}<span class="badc">{" · "}{t("xfer.failed", { n: it.failed })}</span>{/if}
+              <span class="okc">{it.kind === "albums" ? t("albums.saved", { n: it.added }) : t("xfer.added", { n: it.added })}</span>
+              {#if it.failed}<span class="badc">{" · "}{it.kind === "albums" ? t("albums.notFound", { n: it.failed }) : t("xfer.failed", { n: it.failed })}</span>{/if}
               {#if it.error}<span class="err">{" · "}{it.error}</span>{/if}
             </span>
           </div>
@@ -178,11 +190,11 @@
         {@const p = app.transferProgress[it.name]}
         {@const frac = p && p.total ? p.done / p.total : 0}
         <div class="rep live">
-          <span class="ic" class:liked={it.kind === "liked"}><Icon name={it.kind === "liked" ? "heart" : "list"} size={16} /></span>
+          <span class="ic" class:liked={it.kind === "liked"}><Icon name={ICON[it.kind]} size={16} /></span>
           <div class="im">
             <div class="row1">
               <span class="nm">{it.name}</span>
-              <span class="sub">{p ? p.message : t("xfer.queued")}</span>
+              <span class="sub">{p ? (MSG[p.message] ? t(MSG[p.message]) : p.message) : t("xfer.queued")}</span>
             </div>
             <div class="bar" role="progressbar" aria-label={it.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(frac * 100)}>
               <div class="fill" class:idle={!p} style:width="{frac * 100}%"></div>

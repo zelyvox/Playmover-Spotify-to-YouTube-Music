@@ -19,6 +19,37 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.2.0",
+    date: "2026-12-21",
+    notes: [
+      {
+        kind: "feature",
+        tr: "Liste seçme ekranı yenilendi: beğenilen şarkılar ve albümler üstte kendi kartlarında, toplamlarıyla birlikte.",
+        en: "A new list picker: liked songs and saved albums sit at the top in their own cards, with their totals.",
+      },
+      {
+        kind: "feature",
+        tr: "Çalma listelerinde kapak görselleri: Spotify API ve liste bağlantısından gelir, veri dosyasında listenin baş harfleri görünür.",
+        en: "Playlist covers: they come from the Spotify API and playlist links; with the data export each list shows its initials.",
+      },
+      {
+        kind: "feature",
+        tr: "Tüm listelerin gizliliği tek seçimle ayarlanır; her liste yine ayrı ayrı değiştirilebilir.",
+        en: "Set the privacy of every list in one go; each list can still be changed on its own.",
+      },
+      {
+        kind: "feature",
+        tr: "Uzun kitaplıklarda arama ve tümünü seç kaydırırken üstte kalır; seçim özeti alt çubukta görünür.",
+        en: "In long libraries, search and select all stay on top while you scroll; the selection summary sits in the bottom bar.",
+      },
+      {
+        kind: "feature",
+        tr: "Daha önce aktarılan listeler ve eklenecek yeni şarkılar daha belirgin gösterilir.",
+        en: "Lists transferred before, and the new songs they will get, are easier to spot.",
+      },
+    ],
+  },
+  {
     version: "0.1.0",
     date: "2026-12-20",
     notes: [

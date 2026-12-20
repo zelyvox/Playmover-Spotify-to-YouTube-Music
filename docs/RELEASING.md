@@ -32,7 +32,12 @@ a separate public releases repo). Until then it fails quietly.
 ## Cutting a release
 
 1. Bump `version` in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`
-   and `package.json` (same number).
+   and `package.json` (same number; the lock files follow). New features
+   raise the middle number (0.2.0), fixes only the last (0.2.1).
+   Add the release at the top of `src/lib/changelog.ts`: what changed, in
+   the user's words, Turkish and English in step. The What's new dialog
+   shows it after the update. Ship version by version: each merged batch of
+   work gets its own number and notes, not one large release.
 2. Commit, tag `vX.Y.Z`, push the tag. `.github/workflows/release.yml`
    runs the tests, builds the NSIS installer, signs the updater artifacts
    and opens a **draft** release with `latest.json`.

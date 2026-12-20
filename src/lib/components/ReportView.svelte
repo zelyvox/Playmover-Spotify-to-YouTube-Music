@@ -367,6 +367,18 @@
     height: 100%;
     border-radius: inherit;
     background: var(--grad);
+    transform-origin: left center;
+    animation: grow-x 0.7s var(--ease) both;
+  }
+  .rank li:nth-child(2) .rb span { animation-delay: 30ms; }
+  .rank li:nth-child(3) .rb span { animation-delay: 60ms; }
+  .rank li:nth-child(4) .rb span { animation-delay: 90ms; }
+  .rank li:nth-child(5) .rb span { animation-delay: 120ms; }
+  .rank li:nth-child(n + 6) .rb span { animation-delay: 150ms; }
+  @keyframes grow-x {
+    from {
+      transform: scaleX(0);
+    }
   }
   .rv {
     font-size: 12px;

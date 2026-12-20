@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { slide } from "svelte/transition";
+  import { dur as mdur, easeOut } from "$lib/motion.svelte";
   import { app, trackKey, errMessage } from "$lib/state.svelte";
   import * as api from "$lib/api";
   import { updater } from "$lib/updater.svelte";
@@ -192,7 +193,7 @@
     aria-valuenow={app.matching ? Math.round(progress * 100) : pct}
     aria-label={t("match.progressLabel")}
   >
-    <div class="fill" class:live={app.matching} style:width="{(app.matching ? progress : pct / 100) * 100}%"></div>
+    <div class="fill" class:live={app.matching} style:transform="scaleX({app.matching ? progress : pct / 100})"></div>
   </div>
 </div>
 
@@ -264,7 +265,7 @@
       </span>
     </div>
     {#if r && openKey === row.key}
-      <div class="fix" transition:slide={{ duration: 180 }}>
+      <div class="fix" transition:slide={{ duration: mdur(220), easing: easeOut }}>
         <div class="fix-cols">
           <div>
             <div class="fx-h">{t("match.candidates")}</div>
@@ -397,7 +398,9 @@
     height: 100%;
     border-radius: inherit;
     background: var(--grad);
-    transition: width 0.3s var(--ease);
+    transform-origin: left center;
+    transition: transform 0.45s var(--ease);
+    will-change: transform;
   }
   .fill.live {
     background-size: 200% 100%;
@@ -657,5 +660,33 @@
     .fix-cols {
       grid-template-columns: 1fr;
     }
+  }
+
+  .tab {
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--t-fast) var(--ease),
+      border-color var(--t-fast) var(--ease),
+      color var(--t-fast) var(--ease),
+      box-shadow var(--t) var(--ease),
+      transform var(--t) var(--ease-spring);
+  }
+  .tab:active:not(:disabled) {
+    transform: scale(var(--press));
+    transition-duration: 60ms;
+  }
+
+  .cand {
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--t-fast) var(--ease),
+      border-color var(--t-fast) var(--ease),
+      color var(--t-fast) var(--ease),
+      box-shadow var(--t) var(--ease),
+      transform var(--t) var(--ease-spring);
+  }
+  .cand:active:not(:disabled) {
+    transform: scale(var(--press));
+    transition-duration: 60ms;
   }
 </style>

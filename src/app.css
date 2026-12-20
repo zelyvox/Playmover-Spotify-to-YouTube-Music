@@ -34,8 +34,17 @@
   --r: 12px;
   --r-lg: 18px;
 
-  --shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 32px -16px rgba(0, 0, 0, 0.6);
-  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.045) inset, 0 1px 2px rgba(0, 0, 0, 0.25), 0 14px 36px -18px rgba(0, 0, 0, 0.7);
+  --shadow-lift: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 2px 6px rgba(0, 0, 0, 0.25), 0 22px 44px -20px rgba(0, 0, 0, 0.8);
+
+  /* Motion: short and eased out, so input feels answered within a frame. */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-soft: cubic-bezier(0.25, 0.8, 0.25, 1);
+  --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --t-fast: 120ms;
+  --t: 180ms;
+  --t-slow: 260ms;
+  --press: 0.97;
 
   --font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", Inter, system-ui, -apple-system,
     "Helvetica Neue", Arial, sans-serif;
@@ -97,6 +106,13 @@ a {
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+  animation: focus-in var(--t) var(--ease);
+}
+@keyframes focus-in {
+  from {
+    outline-offset: 6px;
+    outline-color: transparent;
+  }
 }
 
 /* scrollbars */
@@ -123,18 +139,25 @@ a {
   font-weight: 550;
   white-space: nowrap;
   cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset;
   transition:
-    background 0.15s var(--ease),
-    border-color 0.15s var(--ease),
-    transform 0.15s var(--ease),
-    opacity 0.15s;
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease),
+    box-shadow var(--t) var(--ease),
+    transform var(--t) var(--ease-spring),
+    opacity var(--t-fast);
 }
 .btn:hover:not(:disabled) {
   background: var(--surface-3);
   border-color: rgba(255, 255, 255, 0.18);
 }
 .btn:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: scale(var(--press));
+  transition-duration: 60ms;
+  transition-timing-function: ease-out;
 }
 .btn:disabled {
   opacity: 0.45;
@@ -154,6 +177,7 @@ a {
 .btn.ghost {
   background: transparent;
   border-color: transparent;
+  box-shadow: none;
   color: var(--text-2);
 }
 .btn.ghost:hover:not(:disabled) {
@@ -176,12 +200,14 @@ a {
   background: var(--grad);
   background-size: 160% 100%;
   background-position: 0% 0;
-  box-shadow: 0 8px 24px -10px rgba(159, 140, 255, 0.55);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.35) inset,
+    0 8px 24px -10px rgba(159, 140, 255, 0.55);
   transition:
-    background-position 0.5s var(--ease),
-    transform 0.15s var(--ease),
-    box-shadow 0.2s,
-    opacity 0.15s;
+    background-position 0.6s var(--ease),
+    transform var(--t) var(--ease-spring),
+    box-shadow var(--t-slow) var(--ease),
+    opacity var(--t-fast);
 }
 .btn.primary:disabled {
   opacity: 1;
@@ -193,7 +219,14 @@ a {
   background: var(--grad);
   background-size: 160% 100%;
   background-position: 100% 0;
-  box-shadow: 0 10px 28px -10px rgba(242, 97, 122, 0.55);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.35) inset,
+    0 12px 30px -10px rgba(242, 97, 122, 0.55);
+}
+.btn.primary:active:not(:disabled) {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.25) inset,
+    0 4px 14px -8px rgba(242, 97, 122, 0.5);
 }
 
 /* --- form controls ------------------------------------------------------- */
@@ -210,8 +243,9 @@ a {
   padding: 0 12px;
   height: 40px;
   transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
+    border-color var(--t-fast) var(--ease),
+    box-shadow var(--t) var(--ease),
+    background-color var(--t-fast);
 }
 .textarea {
   height: auto;
@@ -243,8 +277,10 @@ a {
 .textarea:focus,
 .select:focus {
   outline: none;
+  animation: none;
   border-color: var(--focus);
-  box-shadow: 0 0 0 3px rgba(169, 155, 255, 0.18);
+  background-color: #10131a;
+  box-shadow: 0 0 0 4px rgba(169, 155, 255, 0.16);
 }
 .mono {
   font-family: var(--mono);
@@ -273,15 +309,27 @@ a {
   place-content: center;
   cursor: pointer;
   transition:
-    background 0.15s,
-    border-color 0.15s;
+    background-color var(--t-fast),
+    border-color var(--t-fast),
+    transform var(--t) var(--ease-spring);
+}
+.check:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.45);
+}
+.check:active:not(:disabled) {
+  transform: scale(0.88);
+  transition-duration: 60ms;
+}
+.check:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 .check::after {
   content: "";
   width: 10px;
   height: 10px;
   transform: scale(0);
-  transition: transform 0.15s var(--ease);
+  transition: transform var(--t) var(--ease-spring);
   background: #0b0d12;
   clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 22%, 86% 8%, 38% 72%);
 }
@@ -305,6 +353,22 @@ a {
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow);
+}
+
+/* Shared press feedback for clickable surfaces that are not .btn. */
+.pressable {
+  transition:
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease),
+    box-shadow var(--t) var(--ease),
+    transform var(--t) var(--ease-spring);
+  -webkit-tap-highlight-color: transparent;
+}
+.pressable:active:not(:disabled) {
+  transform: scale(var(--press));
+  transition-duration: 60ms;
+  transition-timing-function: ease-out;
 }
 
 .muted {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { slide } from "svelte/transition";
+  import { dur, easeOut } from "$lib/motion.svelte";
   import { app, errMessage } from "$lib/state.svelte";
   import * as api from "$lib/api";
   import { t } from "$lib/i18n/index.svelte";
@@ -64,7 +65,7 @@
 </script>
 
 {#if app.ytm}
-  <div class="account card" transition:slide={{ duration: 200 }}>
+  <div class="account card" transition:slide={{ duration: dur(240), easing: easeOut }}>
     <div class="avatar">{(app.ytm.name ?? app.ytm.handle ?? "?").slice(0, 1).toLocaleUpperCase()}</div>
     <div class="who">
       <div class="lbl">{t("tgt.connectedAs")}</div>
@@ -113,7 +114,7 @@
       <span class="chev" class:open={advanced}><Icon name="chevronDown" size={16} /></span>
     </button>
     {#if advanced}
-      <div id="adv-body" class="adv-body" transition:slide={{ duration: 200 }}>
+      <div id="adv-body" class="adv-body" transition:slide={{ duration: dur(240), easing: easeOut }}>
         <ol class="guide">
           <li><Rich text={t("tgt.adv.s1")} /></li>
           <li><Rich text={t("tgt.adv.s2")} /></li>
@@ -362,6 +363,30 @@
   @media (max-width: 1060px) {
     .guide {
       grid-template-columns: 1fr;
+    }
+  }
+
+  .adv-head {
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--t-fast) var(--ease),
+      border-color var(--t-fast) var(--ease),
+      color var(--t-fast) var(--ease),
+      box-shadow var(--t) var(--ease),
+      transform var(--t) var(--ease-spring);
+  }
+  .adv-head:active:not(:disabled) {
+    transform: scale(var(--press));
+    transition-duration: 60ms;
+  }
+
+  .account .avatar {
+    animation: seal-in 0.45s var(--ease-spring) both;
+  }
+  @keyframes seal-in {
+    from {
+      transform: scale(0.6);
+      opacity: 0;
     }
   }
 </style>

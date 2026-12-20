@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { slide } from "svelte/transition";
+  import { fly, slide } from "svelte/transition";
+  import { dur, stagger, easeOut } from "$lib/motion.svelte";
   import { app } from "$lib/state.svelte";
   import * as api from "$lib/api";
   import { updater } from "$lib/updater.svelte";
@@ -104,9 +105,9 @@
       </div>
     </div>
     <ul class="items">
-      {#each plan.items as it (it.sourceId ?? it.name)}
+      {#each plan.items as it, i (it.sourceId ?? it.name)}
         {@const sync = it.sourceId ? app.sync[it.sourceId] : undefined}
-        <li class="it">
+        <li class="it" in:fly={{ y: 8, duration: dur(260), delay: stagger(i), easing: easeOut }}>
           <span class="ic" class:liked={it.kind === "liked"}><Icon name={ICON[it.kind]} size={16} /></span>
           <div class="im">
             <span class="nm">{it.name}</span>
@@ -147,7 +148,7 @@
   </div>
 {:else}
   {#if app.report}
-    <div class="done card" transition:slide={{ duration: 220 }}>
+    <div class="done card" transition:slide={{ duration: dur(260), easing: easeOut }}>
       <div class="dh">
         <div class="seal" class:warn={app.report.cancelled}>
           <Icon name={app.report.cancelled ? "alert" : "check"} size={24} stroke={2.4} />
@@ -197,7 +198,7 @@
               <span class="sub">{p ? (MSG[p.message] ? t(MSG[p.message]) : p.message) : t("xfer.queued")}</span>
             </div>
             <div class="bar" role="progressbar" aria-label={it.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(frac * 100)}>
-              <div class="fill" class:idle={!p} style:width="{frac * 100}%"></div>
+              <div class="fill" class:idle={!p} style:transform="scaleX({frac})"></div>
             </div>
           </div>
           <span class="pc">{p ? `${num(p.done)}/${num(p.total)}` : ""}</span>
@@ -411,7 +412,9 @@
     height: 100%;
     border-radius: inherit;
     background: var(--grad);
-    transition: width 0.3s var(--ease);
+    transform-origin: left center;
+    transition: transform 0.45s var(--ease);
+    will-change: transform;
   }
   .pc {
     width: 76px;
@@ -480,5 +483,15 @@
     width: 96px;
     justify-content: center;
     flex: none;
+  }
+
+  .seal {
+    animation: seal-in 0.5s var(--ease-spring) both;
+  }
+  @keyframes seal-in {
+    from {
+      transform: scale(0.6);
+      opacity: 0;
+    }
   }
 </style>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fade } from "svelte/transition";
+  import { dur } from "$lib/motion.svelte";
   import { updater } from "$lib/updater.svelte";
   import Icon from "./Icon.svelte";
   import { t } from "$lib/i18n/index.svelte";
@@ -16,7 +17,7 @@
 </script>
 
 {#if show}
-  <div class="upd" role="status" transition:fade={{ duration: 160 }}>
+  <div class="upd" role="status" transition:fade={{ duration: dur(180) }}>
     <div class="top">
       <span class="ic"><Icon name="download" size={15} stroke={2.2} /></span>
       <div class="tx">

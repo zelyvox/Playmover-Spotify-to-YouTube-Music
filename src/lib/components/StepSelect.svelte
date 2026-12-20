@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { slide } from "svelte/transition";
+  import { fly, slide } from "svelte/transition";
+  import { flip } from "svelte/animate";
+  import { dur, stagger, easeOut } from "$lib/motion.svelte";
   import { app, ALBUMS_ID, LIKED_ID, TOP100_ID } from "$lib/state.svelte";
   import * as api from "$lib/api";
   import { t } from "$lib/i18n/index.svelte";
@@ -90,10 +92,15 @@
 </div>
 
 <ul class="list">
-  {#each filtered as r (r.id)}
+  {#each filtered as r, i (r.id)}
     {@const on = !!app.selected[r.id]}
     {@const sync = app.sync[r.id]}
-    <li class="row card" class:on>
+    <li
+      class="row card"
+      class:on
+      in:fly={{ y: 10, duration: dur(280), delay: stagger(i), easing: easeOut }}
+      animate:flip={{ duration: dur(240), easing: easeOut }}
+    >
       <div class="main">
         <input
           type="checkbox"
@@ -156,7 +163,7 @@
       {/if}
 
       {#if open[r.id]}
-        <div class="preview" transition:slide={{ duration: 180 }}>
+        <div class="preview" transition:slide={{ duration: dur(220), easing: easeOut }}>
           <ol>
             {#each (r.albums ?? []).slice(0, 60) as al, i (i)}
               <li>
@@ -242,14 +249,21 @@
   .row {
     border-radius: 14px;
     transition:
-      border-color 0.15s,
-      opacity 0.15s;
+      border-color var(--t) var(--ease),
+      box-shadow var(--t-slow) var(--ease),
+      opacity var(--t) var(--ease);
   }
   .row:not(.on) {
     opacity: 0.62;
   }
   .row.on {
-    border-color: rgba(159, 140, 255, 0.22);
+    border-color: rgba(159, 140, 255, 0.24);
+    box-shadow:
+      var(--shadow),
+      0 10px 28px -20px rgba(159, 140, 255, 0.7);
+  }
+  .row:not(.on):hover {
+    opacity: 0.85;
   }
   .main {
     display: flex;
@@ -422,5 +436,33 @@
     .privacy {
       width: 128px;
     }
+  }
+
+  .seg {
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--t-fast) var(--ease),
+      border-color var(--t-fast) var(--ease),
+      color var(--t-fast) var(--ease),
+      box-shadow var(--t) var(--ease),
+      transform var(--t) var(--ease-spring);
+  }
+  .seg:active:not(:disabled) {
+    transform: scale(var(--press));
+    transition-duration: 60ms;
+  }
+
+  .exp {
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--t-fast) var(--ease),
+      border-color var(--t-fast) var(--ease),
+      color var(--t-fast) var(--ease),
+      box-shadow var(--t) var(--ease),
+      transform var(--t) var(--ease-spring);
+  }
+  .exp:active:not(:disabled) {
+    transform: scale(var(--press));
+    transition-duration: 60ms;
   }
 </style>

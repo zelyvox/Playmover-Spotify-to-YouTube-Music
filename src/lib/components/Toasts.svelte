@@ -1,5 +1,7 @@
 <script lang="ts">
   import { fly } from "svelte/transition";
+  import { flip } from "svelte/animate";
+  import { dur, easeOut } from "$lib/motion.svelte";
   import { app } from "$lib/state.svelte";
   import Icon from "./Icon.svelte";
   import { t } from "$lib/i18n/index.svelte";
@@ -12,7 +14,9 @@
     <div
       class="toast {toast.tone}"
       role={toast.tone === "error" ? "alert" : "status"}
-      transition:fly={{ y: 12, duration: 220 }}
+      in:fly={{ x: 28, duration: dur(280), easing: easeOut }}
+      out:fly={{ x: 28, duration: dur(180) }}
+      animate:flip={{ duration: dur(220), easing: easeOut }}
     >
       <span class="ic"><Icon name={icon[toast.tone]} size={16} stroke={2.2} /></span>
       <div class="body">
@@ -49,7 +53,9 @@
     background: rgba(24, 29, 36, 0.98);
     backdrop-filter: blur(14px);
     border: 1px solid var(--line-2);
-    box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.8);
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.05) inset,
+      0 22px 44px -18px rgba(0, 0, 0, 0.85);
   }
   .ic {
     display: grid;

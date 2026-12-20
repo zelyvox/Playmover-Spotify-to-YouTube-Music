@@ -61,6 +61,7 @@ export const en: Record<keyof typeof tr, string> = {
   "hint.match": "Finish matching first.",
 
   "side.spotifyStat": "{liked} liked · {lists} lists",
+  "side.spotifyStatAlbums": "{liked} liked · {lists} lists · {albums} albums",
   "side.noSource": "No source loaded",
   "side.connected": "Connected",
   "side.notConnected": "Not connected",
@@ -112,6 +113,7 @@ export const en: Record<keyof typeof tr, string> = {
   "src.loaded.toastBody": "{liked} liked songs, {lists} playlists.",
   "src.stat.liked": "liked songs",
   "src.stat.playlists": "playlists",
+  "src.stat.albums": "albums",
   "src.stat.total": "total entries",
   "src.stat.skipped": "skipped items",
   "src.stat.skippedHint": "Local files, podcast episodes and unreadable rows",
@@ -154,8 +156,9 @@ export const en: Record<keyof typeof tr, string> = {
 
   "src.api.title": "Spotify API",
   "src.api.desc": "Connect directly with your own developer app.",
-  "src.api.badge": "Premium",
-  "src.api.premium": "**Premium required.** Since February 2026 Spotify requires the owner of a new developer app to have Premium. If you don't,",
+  "src.api.badge": "Spotify Premium",
+  "src.api.badgeHint": "This method needs a Spotify Premium account. Nakil itself is free; there is no paid version.",
+  "src.api.premium": "**Spotify Premium required.** Since February 2026 Spotify requires the owner of a new developer app to have Premium. If you don't,",
   "src.api.premiumAlt": "use the data export instead.",
   "src.api.s1link": "Spotify developer dashboard",
   "src.api.s1": ": create a free app there and tick **Web API**.",

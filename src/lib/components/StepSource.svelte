@@ -1,19 +1,22 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { slide } from "svelte/transition";
+  import { fade, fly, slide } from "svelte/transition";
+  import { dur, easeOut } from "$lib/motion.svelte";
+  import Num from "./Num.svelte";
   import { app, errMessage, type SourceKind } from "$lib/state.svelte";
   import * as api from "$lib/api";
-  import { t, num, type Key } from "$lib/i18n/index.svelte";
+  import { t, type Key } from "$lib/i18n/index.svelte";
   import type { SpotifyApiStatus } from "$lib/types";
   import Icon, { type IconName } from "./Icon.svelte";
   import CopyField from "./CopyField.svelte";
   import Rich from "./Rich.svelte";
 
   type Mode = "export" | "link" | "api";
-  const MODES: { id: Mode; icon: IconName; title: Key; desc: Key; badge: Key }[] = [
+  // `need` marks a badge that states a requirement (not a quality of the method).
+  const MODES: { id: Mode; icon: IconName; title: Key; desc: Key; badge: Key; hint?: Key; need?: boolean }[] = [
     { id: "export", icon: "archive", title: "src.export.title", desc: "src.export.desc", badge: "src.export.badge" },
     { id: "link", icon: "link", title: "src.link.title", desc: "src.link.desc", badge: "src.link.badge" },
-    { id: "api", icon: "key", title: "src.api.title", desc: "src.api.desc", badge: "src.api.badge" },
+    { id: "api", icon: "key", title: "src.api.title", desc: "src.api.desc", badge: "src.api.badge", hint: "src.api.badgeHint", need: true },
   ];
 
   let mode = $state<Mode>("export");
@@ -162,7 +165,7 @@
 </script>
 
 {#if lib}
-  <div class="summary card" transition:slide={{ duration: 220 }}>
+  <div class="summary card" transition:slide={{ duration: dur(240), easing: easeOut }}>
     <div class="sum-head">
       <div class="okmark"><Icon name="check" size={18} stroke={2.6} /></div>
       <div>
@@ -187,19 +190,25 @@
     </div>
     <div class="stats">
       <div class="stat">
-        <span class="sv">{num(lib.liked.length)}</span>
+        <span class="sv"><Num value={lib.liked.length} /></span>
         <span class="sl"><Icon name="heart" size={14} /> {t("src.stat.liked")}</span>
       </div>
       <div class="stat">
-        <span class="sv">{num(lib.playlists.length)}</span>
+        <span class="sv"><Num value={lib.playlists.length} /></span>
         <span class="sl"><Icon name="list" size={14} /> {t("src.stat.playlists")}</span>
       </div>
+      {#if lib.albums?.length}
+        <div class="stat">
+          <span class="sv"><Num value={lib.albums.length} /></span>
+          <span class="sl"><Icon name="disc" size={14} /> {t("src.stat.albums")}</span>
+        </div>
+      {/if}
       <div class="stat">
-        <span class="sv">{num(app.trackTotal)}</span>
+        <span class="sv"><Num value={app.trackTotal} /></span>
         <span class="sl"><Icon name="music" size={14} /> {t("src.stat.total")}</span>
       </div>
       <div class="stat">
-        <span class="sv dim">{num(lib.skipped)}</span>
+        <span class="sv dim"><Num value={lib.skipped} /></span>
         <span class="sl" title={t("src.stat.skippedHint")}>{t("src.stat.skipped")}</span>
       </div>
     </div>
@@ -220,8 +229,10 @@
     >
       <span class="mi"><Icon name={m.icon} size={20} /></span>
       <span class="mt">
-        {t(m.title)}
-        <span class="badge" class:prem={m.id === "api"}>{t(m.badge)}</span>
+        <span class="mtt">{t(m.title)}</span>
+        <span class="badge" class:need={m.need} title={m.hint ? t(m.hint) : undefined}>
+          {#if m.need}<Icon name="info" size={11} stroke={2.4} />{/if}{t(m.badge)}
+        </span>
       </span>
       <span class="md">{t(m.desc)}</span>
     </button>
@@ -229,6 +240,8 @@
 </div>
 
 <div class="panel card" id="panel-{mode}" role="tabpanel" aria-labelledby="tab-{mode}">
+  {#key mode}
+  <div class="pane" in:fly={{ y: 6, duration: dur(220), easing: easeOut }}>
   {#if mode === "export"}
     <div class="cols">
       <div>
@@ -298,11 +311,11 @@
     {#if links.length}
       <ul class="links">
         {#each links as l, i (l.url + i)}
-          <li class="lk {l.state}" transition:slide={{ duration: 180 }}>
+          <li class="lk {l.state}" transition:slide={{ duration: dur(200), easing: easeOut }}>
             <span class="lkic">
               {#if l.state === "loading"}<span class="spinner"></span>
-              {:else if l.state === "ok"}<Icon name="check" size={15} stroke={2.4} />
-              {:else}<Icon name="alert" size={15} />{/if}
+              {:else if l.state === "ok"}<span class="pop" in:fade={{ duration: dur(160) }}><Icon name="check" size={15} stroke={2.4} /></span>
+              {:else}<span class="pop" in:fade={{ duration: dur(160) }}><Icon name="alert" size={15} /></span>{/if}
             </span>
             <div class="lkb">
               <div class="lkt">{l.state === "ok" ? l.name : l.url}</div>
@@ -385,6 +398,8 @@
       </form>
     {/if}
   {/if}
+  </div>
+  {/key}
 </div>
 
 <style>
@@ -421,7 +436,7 @@
   .stats {
     margin-top: 16px;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
     gap: 10px;
   }
   .stat {
@@ -432,6 +447,25 @@
     border-radius: 12px;
     background: rgba(255, 255, 255, 0.025);
     border: 1px solid var(--line);
+    animation: rise var(--t-slow) var(--ease) both;
+  }
+  .stat:nth-child(2) {
+    animation-delay: 40ms;
+  }
+  .stat:nth-child(3) {
+    animation-delay: 80ms;
+  }
+  .stat:nth-child(4) {
+    animation-delay: 120ms;
+  }
+  .stat:nth-child(5) {
+    animation-delay: 160ms;
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
   }
   .sv {
     font-family: var(--font-display);
@@ -475,19 +509,35 @@
     color: var(--text);
     font: inherit;
     cursor: pointer;
+    box-shadow: var(--shadow);
+    -webkit-tap-highlight-color: transparent;
     transition:
-      border-color 0.15s,
-      background 0.15s;
+      border-color var(--t-fast) var(--ease),
+      background-color var(--t-fast) var(--ease),
+      box-shadow var(--t-slow) var(--ease),
+      transform var(--t) var(--ease-spring);
   }
   .mode:hover {
     border-color: var(--line-2);
-    background: var(--surface-2);
+    background-color: var(--surface-2);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-lift);
+  }
+  .mode:active {
+    transform: scale(var(--press));
+    transition-duration: 60ms;
   }
   .mode.on {
     border: 1px solid transparent;
     background:
       linear-gradient(var(--surface-2), var(--surface-2)) padding-box,
       var(--grad) border-box;
+    box-shadow:
+      var(--shadow-lift),
+      0 10px 30px -18px rgba(159, 140, 255, 0.7);
+  }
+  .mode.on:hover {
+    transform: none;
   }
   .mi {
     grid-row: span 2;
@@ -498,7 +548,13 @@
     border-radius: 12px;
     background: rgba(255, 255, 255, 0.05);
     color: var(--text-2);
-    transition: background 0.2s;
+    transition:
+      background-color var(--t) var(--ease),
+      color var(--t) var(--ease),
+      transform var(--t-slow) var(--ease-spring);
+  }
+  .mode:hover .mi {
+    transform: scale(1.05);
   }
   .mode.on .mi {
     background: var(--grad);
@@ -507,9 +563,14 @@
   .mt {
     display: flex;
     align-items: center;
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 4px 8px;
     font-weight: 600;
     font-size: 14.5px;
+    min-width: 0;
+  }
+  .mtt {
+    white-space: nowrap;
   }
   .md {
     font-size: 12.5px;
@@ -517,18 +578,28 @@
     line-height: 1.35;
   }
   .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     font-size: 10.5px;
     font-weight: 700;
     letter-spacing: 0.03em;
     text-transform: uppercase;
+    white-space: nowrap;
     padding: 2px 7px;
     border-radius: 999px;
+    border: 1px solid transparent;
     color: var(--ok);
     background: rgba(62, 212, 155, 0.12);
   }
-  .badge.prem {
+  /* A requirement, not a perk: outlined and in the warning tone. */
+  .badge.need {
     color: var(--warn);
-    background: rgba(243, 182, 91, 0.12);
+    background: transparent;
+    border-color: rgba(243, 182, 91, 0.4);
+    letter-spacing: 0.02em;
+    text-transform: none;
+    cursor: help;
   }
 
   .panel {
@@ -619,6 +690,19 @@
     background:
       radial-gradient(240px 140px at 50% 0%, rgba(159, 140, 255, 0.1), transparent 70%),
       rgba(255, 255, 255, 0.015);
+    transition:
+      border-color var(--t-slow) var(--ease),
+      background-color var(--t-slow) var(--ease);
+  }
+  .drop:hover {
+    border-color: rgba(169, 155, 255, 0.35);
+    background-color: rgba(159, 140, 255, 0.03);
+  }
+  .drop-ic {
+    transition: transform var(--t-slow) var(--ease-spring);
+  }
+  .drop:hover .drop-ic {
+    transform: translateY(-2px) scale(1.04);
   }
   .drop-ic {
     display: grid;
@@ -679,6 +763,16 @@
     border-radius: 12px;
     border: 1px solid var(--line);
     background: rgba(255, 255, 255, 0.02);
+  }
+  .pop {
+    display: grid;
+    place-items: center;
+    animation: pop var(--t-slow) var(--ease-spring);
+  }
+  @keyframes pop {
+    from {
+      transform: scale(0.5);
+    }
   }
   .lkic {
     display: grid;
@@ -766,6 +860,16 @@
     font-size: 12.5px;
     cursor: pointer;
   }
+  .way {
+    transition:
+      background-color var(--t-fast) var(--ease),
+      color var(--t-fast) var(--ease),
+      transform var(--t) var(--ease-spring);
+  }
+  .way:active {
+    transform: scale(var(--press));
+    transition-duration: 60ms;
+  }
   .way:hover {
     color: var(--text);
     background: rgba(255, 255, 255, 0.06);
@@ -834,6 +938,11 @@
     }
     .md {
       display: none;
+    }
+    .mt {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 3px;
     }
     .mode {
       grid-template-rows: auto;

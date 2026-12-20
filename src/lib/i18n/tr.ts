@@ -59,6 +59,7 @@ export const tr = {
   "hint.match": "Önce eşleştirmeyi tamamla.",
 
   "side.spotifyStat": "{liked} beğeni · {lists} liste",
+  "side.spotifyStatAlbums": "{liked} beğeni · {lists} liste · {albums} albüm",
   "side.noSource": "Kaynak yüklenmedi",
   "side.connected": "Bağlı",
   "side.notConnected": "Bağlı değil",
@@ -110,6 +111,7 @@ export const tr = {
   "src.loaded.toastBody": "{liked} beğenilen şarkı, {lists} çalma listesi.",
   "src.stat.liked": "beğenilen şarkı",
   "src.stat.playlists": "çalma listesi",
+  "src.stat.albums": "beğenilen albüm",
   "src.stat.total": "toplam kayıt",
   "src.stat.skipped": "atlanan öğe",
   "src.stat.skippedHint": "Yerel dosyalar, podcast bölümleri ve okunamayan satırlar",
@@ -152,8 +154,9 @@ export const tr = {
 
   "src.api.title": "Spotify API",
   "src.api.desc": "Kendi geliştirici uygulamanla doğrudan bağlan.",
-  "src.api.badge": "Premium",
-  "src.api.premium": "**Premium gerekir.** Spotify, Şubat 2026'dan beri yeni geliştirici uygulamalarında uygulama sahibinin Premium olmasını istiyor. Premium değilsen",
+  "src.api.badge": "Spotify Premium",
+  "src.api.badgeHint": "Bu yol Spotify Premium hesabı ister. Nakil ücretsizdir; ücretli bir sürümü yok.",
+  "src.api.premium": "**Spotify Premium gerekir.** Spotify, Şubat 2026'dan beri yeni geliştirici uygulamalarında uygulama sahibinin Premium olmasını istiyor. Premium değilsen",
   "src.api.premiumAlt": "veri dosyası yolunu kullan.",
   "src.api.s1link": "Spotify geliştirici paneli",
   "src.api.s1": "üzerinden ücretsiz bir uygulama oluştur, **Web API** seçeneğini işaretle.",

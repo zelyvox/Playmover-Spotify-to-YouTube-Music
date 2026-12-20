@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { fade } from "svelte/transition";
+  import { fly, scale } from "svelte/transition";
+  import { cubicOut } from "svelte/easing";
+  import { dur, easeOut } from "$lib/motion.svelte";
   import { app, STEPS } from "$lib/state.svelte";
   import * as api from "$lib/api";
   import Icon from "$lib/components/Icon.svelte";
@@ -35,6 +37,49 @@
   }
 
   let main: HTMLElement | undefined = $state();
+
+  // --- motion ---------------------------------------------------------------
+  // The main panel glides in from the side the user is moving towards.
+  let dir = 1;
+  let prevStep = app.step;
+  $effect.pre(() => {
+    const s = app.step;
+    dir = s >= prevStep ? 1 : -1;
+    prevStep = s;
+  });
+  function pageIn(node: Element) {
+    return app.view === "report"
+      ? fly(node, { y: 10, duration: dur(240), easing: easeOut })
+      : fly(node, { x: dir * 18, duration: dur(240), easing: easeOut });
+  }
+  function headIn(node: Element) {
+    return fly(node, { y: 6, duration: dur(220), easing: easeOut });
+  }
+  function menuIn(node: Element) {
+    return scale(node, { start: 0.95, duration: dur(150), easing: cubicOut });
+  }
+
+  // A single highlight slides between sidebar steps instead of each step
+  // switching its own background.
+  let navEl: HTMLElement | undefined = $state();
+  let ind = $state({ y: 0, h: 0, on: false });
+  let indReady = $state(false);
+  function placeIndicator() {
+    const el = navEl?.querySelector<HTMLElement>(".step.active");
+    if (!el) {
+      ind.on = false;
+      return;
+    }
+    ind = { y: el.offsetTop, h: el.offsetHeight, on: true };
+  }
+  $effect(() => {
+    void app.view;
+    void app.step;
+    void i18n.locale;
+    void app.listening;
+    placeIndicator();
+    if (!indReady) requestAnimationFrame(() => (indReady = true));
+  });
 
   onMount(() => {
     api
@@ -85,6 +130,12 @@
 
   const likedCount = $derived(app.library?.liked.length ?? 0);
   const plCount = $derived(app.library?.playlists.length ?? 0);
+  const albumCount = $derived(app.library?.albums?.length ?? 0);
+  const spotifyLine = $derived(
+    albumCount > 0
+      ? t("side.spotifyStatAlbums", { liked: likedCount, lists: plCount, albums: albumCount })
+      : t("side.spotifyStat", { liked: likedCount, lists: plCount }),
+  );
   const busy = $derived(app.matching || app.transferring);
 
   function isDone(i: number) {
@@ -123,7 +174,15 @@
       </div>
     </div>
 
-    <nav aria-label={t("nav.steps")}>
+    <nav aria-label={t("nav.steps")} bind:this={navEl}>
+      <div
+        class="ind"
+        class:on={ind.on}
+        class:ready={indReady}
+        style:height="{ind.h}px"
+        style:transform="translateY({ind.y}px)"
+        aria-hidden="true"
+      ></div>
       <ol class="steps">
         {#each STEPS as s, i (s.id)}
           {@const done = isDone(i)}
@@ -175,9 +234,9 @@
         <span class="led"></span>
         <div class="cw">
           <div class="ct">Spotify</div>
-          <div class="cs">
+          <div class="cs" title={app.library ? spotifyLine : undefined}>
             {#if app.library}
-              {t("side.spotifyStat", { liked: likedCount, lists: plCount })}
+              {spotifyLine}
             {:else}
               {t("side.noSource")}
             {/if}
@@ -208,7 +267,7 @@
             <Icon name="gear" size={17} />
           </button>
           {#if settingsOpen}
-            <div class="menu" role="group" aria-label={t("settings.title")} transition:fade={{ duration: 120 }}>
+            <div class="menu" role="group" aria-label={t("settings.title")} transition:menuIn>
               <div class="mh"><Icon name="globe" size={14} /> {t("settings.language")}</div>
               {#each LOCALES as l (l.id)}
                 <button
@@ -250,20 +309,24 @@
 
   <section class="main">
     <header class="head">
-      {#if app.view === "report"}
-        <div class="eyebrow">{t("rep.eyebrow")}</div>
-        <h1>{t("rep.title")}</h1>
-        <p class="sub">{t("rep.sub")}</p>
-      {:else}
-        <div class="eyebrow">{t("head.eyebrow", { n: app.step + 1, total: STEPS.length, label: t(STEPS[app.step].label) })}</div>
-        <h1>{t(HEAD[app.step].title)}</h1>
-        <p class="sub">{t(HEAD[app.step].sub)}</p>
-      {/if}
+      {#key app.view + app.step}
+        <div in:headIn>
+          {#if app.view === "report"}
+            <div class="eyebrow">{t("rep.eyebrow")}</div>
+            <h1>{t("rep.title")}</h1>
+            <p class="sub">{t("rep.sub")}</p>
+          {:else}
+            <div class="eyebrow">{t("head.eyebrow", { n: app.step + 1, total: STEPS.length, label: t(STEPS[app.step].label) })}</div>
+            <h1>{t(HEAD[app.step].title)}</h1>
+            <p class="sub">{t(HEAD[app.step].sub)}</p>
+          {/if}
+        </div>
+      {/key}
     </header>
 
     <div class="content" bind:this={main}>
       {#key app.view + app.step}
-        <div class="page" in:fade={{ duration: 180 }}>
+        <div class="page" in:pageIn>
           {#if app.view === "report"}
             <ReportView />
           {:else if app.step === 0}
@@ -294,7 +357,7 @@
         </button>
         <div class="spacer"></div>
         {#if app.step < 4}
-          {#if nextHint}<span class="hint">{nextHint}</span>{/if}
+          {#if nextHint}{#key nextHint}<span class="hint" in:headIn>{nextHint}</span>{/key}{/if}
           <button class="btn primary lg" onclick={() => goto(app.step + 1)} disabled={!canNext}>
             {nextLabel}
             <Icon name="arrowRight" size={16} stroke={2.2} />
@@ -305,7 +368,7 @@
   </section>
 </div>
 
-<svelte:window onclick={onWindowClick} onkeydown={onWindowKey} />
+<svelte:window onclick={onWindowClick} onkeydown={onWindowKey} onresize={placeIndicator} />
 
 <Toasts />
 
@@ -351,6 +414,32 @@
     color: var(--muted);
   }
 
+  nav {
+    position: relative;
+  }
+  .ind {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    border-radius: 12px;
+    background: var(--grad-soft);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+      0 8px 22px -14px rgba(159, 140, 255, 0.6);
+    opacity: 0;
+    pointer-events: none;
+    will-change: transform;
+  }
+  .ind.on {
+    opacity: 1;
+  }
+  .ind.ready {
+    transition:
+      transform var(--t-slow) var(--ease),
+      height var(--t-slow) var(--ease),
+      opacity var(--t) var(--ease);
+  }
   .steps {
     list-style: none;
     margin: 0;
@@ -372,19 +461,27 @@
     font: inherit;
     text-align: left;
     cursor: pointer;
-    transition: background 0.15s;
+    position: relative;
+    z-index: 1;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--t-fast) var(--ease),
+      color var(--t) var(--ease),
+      transform var(--t) var(--ease-spring);
   }
-  .step:hover:not(:disabled) {
+  .step:hover:not(:disabled):not(.active) {
     background: rgba(255, 255, 255, 0.04);
+  }
+  .step:active:not(:disabled) {
+    transform: scale(0.98);
+    transition-duration: 60ms;
   }
   .step:disabled {
     cursor: default;
     color: var(--faint);
   }
   .step.active {
-    background: var(--grad-soft);
     color: var(--text);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
   }
   .dot {
     display: grid;
@@ -398,13 +495,18 @@
     border: 1.5px solid rgba(255, 255, 255, 0.16);
     color: inherit;
     transition:
-      background 0.2s var(--ease),
-      border-color 0.2s var(--ease);
+      background-color var(--t) var(--ease),
+      border-color var(--t) var(--ease),
+      color var(--t) var(--ease),
+      box-shadow var(--t-slow) var(--ease),
+      transform var(--t-slow) var(--ease-spring);
   }
   .step.active .dot {
     border-color: transparent;
     background: var(--grad);
     color: #0b0d12;
+    box-shadow: 0 4px 12px -4px rgba(159, 140, 255, 0.7);
+    transform: scale(1.06);
   }
   .step.done .dot {
     border-color: rgba(62, 212, 155, 0.4);
@@ -443,6 +545,13 @@
     border-radius: 12px;
     border: 1px solid var(--line);
     background: rgba(255, 255, 255, 0.02);
+    transition:
+      border-color var(--t-slow) var(--ease),
+      background-color var(--t-slow) var(--ease);
+  }
+  .conn.on {
+    border-color: rgba(62, 212, 155, 0.16);
+    background: linear-gradient(120deg, rgba(62, 212, 155, 0.05), rgba(255, 255, 255, 0.015));
   }
   .cw {
     min-width: 0;
@@ -453,11 +562,33 @@
     border-radius: 50%;
     background: var(--faint);
     flex: none;
-    transition: background 0.3s;
+    position: relative;
+    transition:
+      background-color var(--t-slow) var(--ease),
+      box-shadow var(--t-slow) var(--ease);
   }
   .conn.on .led {
     background: var(--ok);
     box-shadow: 0 0 0 4px rgba(62, 212, 155, 0.14);
+  }
+  .conn.on .led::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: var(--ok);
+    animation: ping 1.4s var(--ease) 1;
+    opacity: 0;
+  }
+  @keyframes ping {
+    from {
+      transform: scale(1);
+      opacity: 0.6;
+    }
+    to {
+      transform: scale(3.2);
+      opacity: 0;
+    }
   }
   .ct {
     font-size: 12.5px;
@@ -466,9 +597,12 @@
   .cs {
     font-size: 12px;
     color: var(--muted);
-    white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    font-variant-numeric: tabular-nums;
   }
   .sfoot {
     display: flex;
@@ -496,9 +630,13 @@
     min-width: 180px;
     padding: 6px;
     border-radius: 12px;
-    background: var(--surface-2);
+    background: rgba(24, 29, 36, 0.92);
+    backdrop-filter: blur(14px) saturate(1.2);
     border: 1px solid var(--line-2);
-    box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.8);
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.05) inset,
+      0 22px 48px -18px rgba(0, 0, 0, 0.85);
+    transform-origin: bottom right;
   }
   .mh {
     display: flex;
@@ -525,6 +663,14 @@
     font-size: 13.5px;
     cursor: pointer;
     text-align: left;
+    transition:
+      background-color var(--t-fast) var(--ease),
+      color var(--t-fast) var(--ease),
+      transform var(--t) var(--ease-spring);
+  }
+  .mi:active:not(:disabled) {
+    transform: scale(0.98);
+    transition-duration: 60ms;
   }
   .mi:hover {
     background: rgba(255, 255, 255, 0.05);

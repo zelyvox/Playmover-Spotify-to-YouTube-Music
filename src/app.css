@@ -78,12 +78,17 @@
   --shadow-pop: 0 1px 2px rgba(40, 32, 16, 0.06), 0 8px 24px -6px rgba(40, 32, 16, 0.16);
   --shadow-dialog: 0 2px 6px rgba(40, 32, 16, 0.08), 0 24px 60px -12px rgba(40, 32, 16, 0.28);
 
-  /* Motion: short and eased out, so input feels answered within a frame. */
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Motion (Windows 11 Fluent, as in Argus): 83 ms fades, 167 ms standard,
+     250 ms for things that travel. See docs/DESIGN.md. */
+  --ease: cubic-bezier(0.1, 0.9, 0.2, 1);
+  --ease-enter: cubic-bezier(0.33, 1, 0.68, 1);
+  --ease-move: cubic-bezier(0.33, 0, 0.1, 1);
+  --ease-in: cubic-bezier(0.7, 0, 1, 0.5);
   --ease-soft: cubic-bezier(0.25, 0.8, 0.25, 1);
+  --t-fade: 83ms;
   --t-fast: 120ms;
-  --t: 180ms;
-  --t-slow: 260ms;
+  --t: 167ms;
+  --t-slow: 250ms;
   --press: 0.97;
 
   --font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system,
@@ -527,6 +532,62 @@ code.inline {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* --- icon micro-motion ----------------------------------------------------
+   An icon answers the pointer once when its control is hovered (Argus-style):
+   arrows nudge where they point, refresh turns, the gear swings. Plays once
+   per hover; the reduced-motion rule below turns it off. */
+:is(button, a, label):hover:not(:disabled) :is(.ic-arrowRight, .ic-chevronRight) {
+  animation: nudge-r 420ms var(--ease-enter);
+}
+:is(button, a, label):hover:not(:disabled) :is(.ic-arrowLeft, .ic-chevronLeft) {
+  animation: nudge-l 420ms var(--ease-enter);
+}
+:is(button, a, label):hover:not(:disabled) :is(.ic-download, .ic-chevronDown) {
+  animation: nudge-d 420ms var(--ease-enter);
+}
+:is(button, a, label):hover:not(:disabled) .ic-external {
+  animation: nudge-out 420ms var(--ease-enter);
+}
+:is(button, a, label):hover:not(:disabled) .ic-refresh {
+  animation: turn 620ms var(--ease-move);
+}
+:is(button, a, label):hover:not(:disabled) .ic-gear {
+  animation: swing 460ms var(--ease-enter);
+}
+@keyframes nudge-r {
+  25% {
+    transform: translateX(2px);
+  }
+}
+@keyframes nudge-l {
+  25% {
+    transform: translateX(-2px);
+  }
+}
+@keyframes nudge-d {
+  25% {
+    transform: translateY(2px);
+  }
+}
+@keyframes nudge-out {
+  25% {
+    transform: translate(1.5px, -1.5px);
+  }
+}
+@keyframes turn {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-360deg);
+  }
+}
+@keyframes swing {
+  25% {
+    transform: rotate(-60deg);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

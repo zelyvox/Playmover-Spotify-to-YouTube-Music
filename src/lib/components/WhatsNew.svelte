@@ -2,8 +2,8 @@
   // "What's new in X" dialog: release date, previous → current version,
   // counts of new things and fixes, the notes, and a link to the GitHub
   // release. Content comes from the bundled changelog (no network).
-  import { fade, scale } from "svelte/transition";
-  import { dur, easeOut } from "$lib/motion.svelte";
+  import { fade } from "svelte/transition";
+  import { dur, popIn, popOut, T } from "$lib/motion.svelte";
   import { whatsNew } from "$lib/whatsnew.svelte";
   import { releaseUrl } from "$lib/changelog";
   import * as api from "$lib/api";
@@ -61,7 +61,7 @@
 <svelte:window onkeydown={onKey} />
 
 {#if whatsNew.open && rel}
-  <div class="scrim" transition:fade={{ duration: dur(160) }} onclick={close} aria-hidden="true"></div>
+  <div class="scrim" transition:fade={{ duration: dur(T.med) }} onclick={close} aria-hidden="true"></div>
   <div class="wrap">
     <div
       class="dialog"
@@ -69,7 +69,8 @@
       aria-modal="true"
       aria-labelledby="wn-title"
       bind:this={dialogEl}
-      transition:scale={{ start: 0.97, duration: dur(200), easing: easeOut, opacity: 0 }}
+      in:popIn
+      out:popOut
     >
       <header class="hd">
         <h2 id="wn-title">{t("wn.title", { v: `v${rel.version}` })}</h2>

@@ -1,8 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { fly, scale } from "svelte/transition";
-  import { cubicOut } from "svelte/easing";
-  import { dur, easeOut } from "$lib/motion.svelte";
+  import { fly } from "svelte/transition";
+  import { dur, easeEnter, easeOut, popIn, popOut, T } from "$lib/motion.svelte";
   import { app, STEPS } from "$lib/state.svelte";
   import * as api from "$lib/api";
   import Icon from "$lib/components/Icon.svelte";
@@ -55,16 +54,15 @@
     dir = s >= prevStep ? 1 : -1;
     prevStep = s;
   });
+  // Pages slide in fully opaque over 250 ms (Fluent page transition); the
+  // header follows with a short fade.
   function pageIn(node: Element) {
     return app.view === "report"
-      ? fly(node, { y: 10, duration: dur(240), easing: easeOut })
-      : fly(node, { x: dir * 18, duration: dur(240), easing: easeOut });
+      ? fly(node, { y: 12, opacity: 1, duration: dur(T.slow), easing: easeEnter })
+      : fly(node, { x: dir * 24, opacity: 1, duration: dur(T.slow), easing: easeEnter });
   }
   function headIn(node: Element) {
-    return fly(node, { y: 6, duration: dur(220), easing: easeOut });
-  }
-  function menuIn(node: Element) {
-    return scale(node, { start: 0.95, duration: dur(150), easing: cubicOut });
+    return fly(node, { y: 4, duration: dur(T.med), easing: easeOut });
   }
 
   // A single highlight slides between sidebar steps instead of each step
@@ -279,7 +277,7 @@
             <Icon name="gear" size={17} />
           </button>
           {#if settingsOpen}
-            <div class="menu" role="group" aria-label={t("settings.title")} transition:menuIn>
+            <div class="menu" role="group" aria-label={t("settings.title")} in:popIn out:popOut>
               <div class="mh"><Icon name="globe" size={14} /> {t("settings.language")}</div>
               {#each LOCALES as l (l.id)}
                 <button
@@ -459,8 +457,8 @@
   }
   .ind.ready {
     transition:
-      transform var(--t-slow) var(--ease),
-      height var(--t-slow) var(--ease),
+      transform var(--t-slow) var(--ease-move),
+      height var(--t-slow) var(--ease-move),
       opacity var(--t) var(--ease);
   }
   .steps {

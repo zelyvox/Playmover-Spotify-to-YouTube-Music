@@ -132,13 +132,36 @@ Only `transform` and `opacity` animate. `prefers-reduced-motion` turns motion
 off: CSS through the global rule in `app.css`, Svelte transitions through
 `dur()` in `src/lib/motion.svelte.ts`.
 
+Values follow Windows 11 (Fluent) motion as the Argus task manager uses it
+(studied 2026-12-20; values adapted, no code copied). JS transitions use the
+same curves from `src/lib/motion.svelte.ts` (`easeOut`, `easeEnter`,
+`easeMove`, `easeSettle`, `T`, `popIn`/`popOut`).
+
 | Token | Value | Use |
 |---|---|---|
-| `--ease` | `cubic-bezier(0.22, 1, 0.36, 1)` | Default ease-out |
+| `--ease` | `cubic-bezier(0.1, 0.9, 0.2, 1)` | Fluent decelerate: things entering |
+| `--ease-enter` | `cubic-bezier(0.33, 1, 0.68, 1)` | Page slides, icon nudges |
+| `--ease-move` | `cubic-bezier(0.33, 0, 0.1, 1)` | Moving between two places (sidebar indicator) |
+| `--ease-in` | `cubic-bezier(0.7, 0, 1, 0.5)` | Exits |
 | `--ease-soft` | `cubic-bezier(0.25, 0.8, 0.25, 1)` | Colour and border changes |
+| `--t-fade` | 83ms | Opacity fade-in of a popping surface |
 | `--t-fast` | 120ms | Hover, colour |
-| `--t` | 180ms | Most transitions |
-| `--t-slow` | 260ms | Page and dialog entrances |
+| `--t` | 167ms | Standard transitions, scrim fade |
+| `--t-slow` | 250ms | Page slide, indicator move, dialog growth |
 | `--press` | 0.97 | Scale on press (60ms ease-out) |
+
+Patterns:
+
+- **Dialogs and menus** (`popIn` / `popOut`): grow from 96 % to full size
+  over 250 ms on `cubic-bezier(0, 0, 0, 1)` while fading in over the first
+  83 ms; leave by receding to 96 % over 167 ms, fading out in 100 ms. The
+  scrim fades over 167 ms.
+- **Pages** slide 24px from the side the user moves towards, fully opaque,
+  250 ms on `--ease-enter`; the header fades up 4px in 167 ms.
+- **Sidebar indicator** glides between steps, 250 ms on `--ease-move`.
+- **Icon micro-motion**: on hover an icon moves once and returns: arrows and
+  chevrons nudge 2px where they point, external-link 1.5px up-right,
+  download down (420 ms); refresh turns once (620 ms); the gear swings
+  -60° (460 ms). Every motion is ≤ 700 ms and ends at rest.
 
 No bounce or elastic easing.

@@ -263,6 +263,22 @@
   {:else if mode === "link"}
     <h3>{t("src.link.howTitle")}</h3>
     <p class="muted lead"><Rich text={t("src.link.lead")} /></p>
+    <div class="limits">
+      <Icon name="info" size={16} />
+      <div>
+        <Rich text={t("src.link.limits")} />
+        <div class="ways">
+          <button class="way" onclick={() => (mode = "export")}>
+            <Icon name="archive" size={15} />
+            <span><strong>{t("src.export.title")}</strong> · {t("src.link.wayExport")}</span>
+          </button>
+          <button class="way" onclick={() => (mode = "api")}>
+            <Icon name="key" size={15} />
+            <span><strong>{t("src.api.title")}</strong> · {t("src.link.wayApi")}</span>
+          </button>
+        </div>
+      </div>
+    </div>
     <form class="linkrow" onsubmit={addLinks}>
       <div class="inwrap">
         <Icon name="link" size={16} class="inicon" />
@@ -714,6 +730,49 @@
   .trunc .linklike {
     color: #ffe2b3;
     font-size: inherit;
+  }
+  .limits {
+    display: flex;
+    gap: 10px;
+    margin: 4px 0 16px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    font-size: 13px;
+    color: var(--text-2);
+    background: rgba(108, 184, 240, 0.06);
+    border: 1px solid rgba(108, 184, 240, 0.2);
+  }
+  .limits > :global(svg) {
+    color: var(--info);
+    margin-top: 2px;
+    flex: none;
+  }
+  .ways {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .way {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 11px;
+    border-radius: 9px;
+    border: 1px solid var(--line-2);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text-2);
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .way:hover {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .way strong {
+    color: var(--text);
+    font-weight: 600;
   }
   .empty {
     margin-top: 16px;

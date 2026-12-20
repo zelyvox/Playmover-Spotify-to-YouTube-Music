@@ -39,7 +39,9 @@
   onMount(() => {
     api
       .ytmStatus()
-      .then((a) => (app.ytm = a))
+      .then((a) => {
+        app.ytm = a;
+      })
       .catch(() => {});
     void updater.init();
   });

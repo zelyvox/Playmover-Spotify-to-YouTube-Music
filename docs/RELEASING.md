@@ -19,13 +19,15 @@ a separate public releases repo). Until then it fails quietly.
 
 ## The signing key
 
-- Private key: `%USERPROFILE%\.tauri\nakil-updater.key` (no password),
-  public key next to it (`.pub`). Never commit the private key.
+- Private key: `%USERPROFILE%\.tauri\nakil-updater.key` (password
+  protected), public key next to it (`.pub`), password in
+  `nakil-updater.password.txt` in the same folder. Never commit any of them;
+  keep the backup of the key and the password in different places.
 - **Back it up** (password manager or an offline copy). If it is lost,
   installed copies can no longer verify updates and users must reinstall
   by hand.
 - CI reads it from the repo secret `TAURI_SIGNING_PRIVATE_KEY` (the file
-  contents) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (empty).
+  contents) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (the password).
 
 ## Cutting a release
 
@@ -41,7 +43,7 @@ Local signed build (same as CI):
 
 ```powershell
 $env:TAURI_SIGNING_PRIVATE_KEY = "$env:USERPROFILE\.tauri\nakil-updater.key"
-$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ""
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = Get-Content "$env:USERPROFILE\.tauri\nakil-updater.password.txt" -Raw
 npx tauri build
 ```
 

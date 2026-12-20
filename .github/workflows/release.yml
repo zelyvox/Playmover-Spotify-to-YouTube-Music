@@ -9,7 +9,7 @@
 #
 # Secrets (repo settings → Secrets and variables → Actions):
 #   TAURI_SIGNING_PRIVATE_KEY           contents of the minisign private key
-#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password (empty for now)
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password
 
 name: release
 

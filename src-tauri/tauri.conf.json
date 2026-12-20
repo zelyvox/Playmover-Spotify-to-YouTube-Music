@@ -42,7 +42,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEIzQjkyQTg4MjkxMzZBNTIKUldSU2FoTXBpQ3E1czd6RXVNeGVPbG9YUkM1dHl3Wi96OE0xTVNhSFYzcnBVSGkySDhEVnJyZ00K",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDhENDMwMzUxRkRDNEQwQTEKUldTaDBNVDlVUU5EalJxVEZja1R0T294dUV5MDY5bk9SaXV2SnNhSWZ5WUZEcHVyazN2SHplRTUK",
       "endpoints": [
         "https://github.com/zelyvox/nakil/releases/latest/download/latest.json"
       ],

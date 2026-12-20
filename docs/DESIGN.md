@@ -93,7 +93,7 @@ Cascadia Mono for code and file names.
 | `--fs-md` | 14 / 20 | 400 | Body, buttons, inputs |
 | `--fs-lg` | 16 / 22 | 600 | Section titles, dialog titles |
 | `--fs-xl` | 26 / 30 | 600 | Page title (one per screen, centred, -0.02em) |
-| `--fs-2xl` | 32 / 36 | 600 | Match percentage |
+| `--fs-2xl` | 32 / 36 | 600 | Match percentage, library totals (select step) |
 | `--fs-3xl` | 48 / 48 | 600 | Listening report hours (one per app) |
 
 Headings: tracking -0.01em. Numbers in tables and counters use
@@ -116,6 +116,30 @@ sidebar): one task on screen at a time.
   column's left and right edges.
 - **Bottom bar** (64px): Back on the left, hint and the primary action on
   the right, aligned to the same column.
+
+## Select step
+
+"What should we move?" (`StepSelect.svelte`, redesigned 2026-12-21 after the
+operator found the flat row stack too plain):
+
+- **Your library** first: liked songs and saved albums as two cards side by
+  side (one spans the row when the other is missing). Name, the total in
+  `--fs-2xl`, a checkbox; below a hairline, how liked songs move (two
+  option rows, privacy when they become a playlist) or where albums go.
+  A selected card takes the `--accent-line` border. "Show songs" opens one
+  shared preview under the cards.
+- **Playlists**: title with the count; on the right one privacy switch for
+  every list (a segment is lit only while all lists share it). The panel
+  head (select all, search, "n / m selected") sticks to the top while
+  scrolling. Rows: checkbox, 40px cover (image when the core sends one,
+  otherwise initials), name, a sub line of song count, owner and sync
+  state ("Previously transferred" in `--info` with a refresh icon, new
+  songs in `--ok`), then a quiet per-list privacy select (borderless until
+  hover, hidden while the row is off) and the preview chevron.
+- The selection summary ("7 lists selected, 60 unique songs") sits in the
+  bottom bar beside the primary action.
+- Preview: `npm run dev` then `/?demo=big` loads a 1,174-song, 44-list
+  sample library with long Turkish names.
 
 ## Updates
 
@@ -153,6 +177,8 @@ section title is larger than below it (24 / 12).
 | Button | 32 high (`.sm` 28, `.lg` 40), padding 0 14 |
 | Input / select | 36 high |
 | Checkbox | 16, radius 4 |
+| List cover | 40, `--r`; placeholder: two initials on `--bg-2` |
+| Library card art | 48, `--r-lg`, accent-soft |
 | Top bar | 56 high |
 | Content column | `--col` 800 max, 24 side padding |
 | Bottom bar | 64 high, actions aligned to the column |

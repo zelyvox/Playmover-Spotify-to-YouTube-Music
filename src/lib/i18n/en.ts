@@ -252,6 +252,14 @@ export const en: Record<keyof typeof tr, string> = {
   "sel.likedAsPlaylist": "Add to \"{name}\" playlist",
   "sel.more": "and {n} more",
   "sel.noResults": "No results for \"{q}\".",
+  "sel.library": "Your library",
+  "sel.playlists": "Playlists",
+  "sel.picked": "{n} of {total} selected",
+  "sel.privacyAllHint": "Applies to every list; you can still change each one.",
+  "sel.songsUnit": "song|songs",
+  "sel.albumsUnit": "album|albums",
+  "sel.showAlbums": "Show albums",
+  "sel.footer": "{lists}, {tracks}",
 
   // --- match ---
   "match.running": "{done} of {total} songs searched",

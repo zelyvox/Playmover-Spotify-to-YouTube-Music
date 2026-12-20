@@ -250,6 +250,14 @@ export const tr = {
   "sel.likedAsPlaylist": "\"{name}\" listesine ekle",
   "sel.more": "ve {n} şarkı daha",
   "sel.noResults": "\"{q}\" için sonuç yok.",
+  "sel.library": "Kitaplığın",
+  "sel.playlists": "Çalma listeleri",
+  "sel.picked": "{n} / {total} seçili",
+  "sel.privacyAllHint": "Tüm listelere uygular; her birini ayrıca değiştirebilirsin.",
+  "sel.songsUnit": "şarkı",
+  "sel.albumsUnit": "albüm",
+  "sel.showAlbums": "Albümleri göster",
+  "sel.footer": "{lists}, {tracks}",
 
   // --- eşleştirme ---
   "match.running": "{done} / {total} şarkı arandı",

@@ -15,6 +15,8 @@ export interface Playlist {
   name: string;
   owner: string | null;
   tracks: Track[];
+  /** Cover image URL. Not sent by the core yet (UI only, shows a placeholder without it). */
+  image?: string | null;
 }
 
 /** A saved ("liked") album. */

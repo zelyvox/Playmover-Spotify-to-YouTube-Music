@@ -369,7 +369,15 @@
         </button>
         <div class="spacer"></div>
         {#if app.step < 4}
-          {#if nextHint}{#key nextHint}<span class="hint" in:headIn>{nextHint}</span>{/key}{/if}
+          {#if nextHint}{#key nextHint}<span class="hint" in:headIn>{nextHint}</span>{/key}
+          {:else if app.step === 2}
+            <span class="hint sum">
+              {t("sel.footer", {
+                lists: t("sel.summaryLists", { n: app.selectionCount }),
+                tracks: t("sel.summaryTracks", { n: app.selectedTracks.length }),
+              })}
+            </span>
+          {/if}
           <button class="btn primary" onclick={() => goto(app.step + 1)} disabled={!canNext}>
             {nextLabel}
             <Icon name="arrowRight" size={16} stroke={2.2} />
@@ -778,6 +786,9 @@
   .hint {
     font-size: var(--fs-sm);
     color: var(--muted);
+  }
+  .hint.sum {
+    font-variant-numeric: tabular-nums;
   }
 
   /* Narrow window: the active step keeps its label, the others show numbers. */

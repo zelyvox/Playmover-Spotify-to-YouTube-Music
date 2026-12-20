@@ -140,7 +140,39 @@ const TRACKS: Track[] = ROWS.map(([title, artist, album, sec]) => ({
 const pick = (...idx: number[]) => idx.map((i) => TRACKS[i]).filter(Boolean);
 const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => a + i);
 
+// `?demo=big` (browser preview only): a library the size of a real account,
+// 1,174 liked songs and 44 lists with long Turkish names, for layout work.
+const BIG = typeof location !== "undefined" && new URLSearchParams(location.search).get("demo") === "big";
+
+const BIG_NAMES = [
+  "Pazar Sabahı Kahvaltı Şarkıları", "Uzun Yol Gece Sürüşü İçin Seçtiklerim", "Türkçe Rock", "Gece Çalışma",
+  "Yağmurlu Günlerin Hüzünlü Eşlikçileri", "Spor", "Lo-fi & Odak", "Eski Defterler (70'ler & 80'ler)",
+  "Anadolu Rock Klasikleri ve Unutulmuş Plaklar", "Düğün", "Arabesk Gecesi", "Yaz 2019", "Yaz 2021", "Yaz 2024",
+  "Sınav Haftası Sessiz Çalışma Listesi", "Mutfakta", "Bisiklet Turu", "Ankara Akşamları", "Karadeniz Türküleri",
+  "Caz Kulübünde Bir Gece", "Uyku Öncesi", "Sevgiliye Mixtape (Düzeltilmiş Sürüm)", "Çocukluğumun Çizgi Film Şarkıları",
+  "Haftasonu Temizliği", "Kampüs Radyosu Arşivi 2016–2018", "Akustik", "Elektronik Keşifler", "Film Müzikleri",
+  "Kahve Molası", "Yeni Çıkanlar Haziran", "Babamın Kaset Koleksiyonundan Seçmeler", "Koşu 10K", "Hip-Hop Türkçe",
+  "Klasik Müzik Başlangıç Rehberi", "Dans", "İstanbul'da Bir Gün", "Yol Şarkıları", "Sakin Pazar", "Parti",
+  "Mezuniyet", "Kamp Ateşi Başında Gitarla Çalınacaklar", "Indie Keşif", "Hüzünlü", "Doğum Günü Partisi Hazırlığı",
+];
+
+function bigLibrary(): Library {
+  const liked = Array.from({ length: 1174 }, (_, i) => {
+    const tr = TRACKS[i % TRACKS.length];
+    return i < TRACKS.length ? tr : { ...tr, title: `${tr.title} (${Math.floor(i / TRACKS.length) + 1})`, uri: null };
+  });
+  const albums = Array.from({ length: 86 }, (_, i) => ({ title: `Albüm ${i + 1}`, artists: [TRACKS[i % TRACKS.length].artists[0]], uri: null }));
+  const playlists: Playlist[] = BIG_NAMES.map((name, i) => ({
+    id: i === 36 ? "37i9yol" : i === 2 ? "37i9rock" : `37i9big${i}`,
+    name,
+    owner: i % 7 === 3 ? "Spotify" : i % 5 === 4 ? "Deniz Yılmazoğlu" : "sen",
+    tracks: pick(...range(0, TRACKS.length).filter((k) => (k * 7 + i * 3) % (3 + (i % 4)) === 0)),
+  }));
+  return { liked, albums, playlists, skipped: 3 };
+}
+
 function sampleLibrary(): Library {
+  if (BIG) return bigLibrary();
   return {
     liked: pick(0, 1, 4, 6, 13, 16, 17, 24, 26, 27, 28, 29, 31, 34, 36, 39, 41, 42, 43, 44, 45, 49, 52, 53, 55, 58),
     albums: [

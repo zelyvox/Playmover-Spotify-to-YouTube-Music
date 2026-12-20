@@ -61,7 +61,10 @@ impl Store {
                 SyncData::default()
             }
         };
-        Self { path: path.to_path_buf(), data }
+        Self {
+            path: path.to_path_buf(),
+            data,
+        }
     }
 
     /// Atomic save (write temp, flush it to disk, then rename).
@@ -85,9 +88,17 @@ impl Store {
             Some(s) => SyncInfo {
                 previously_transferred: true,
                 yt_playlist_id: Some(s.yt_playlist_id.clone()),
-                new_tracks: p.tracks.iter().filter(|t| !s.transferred.contains(&track_key(t))).count() as u32,
+                new_tracks: p
+                    .tracks
+                    .iter()
+                    .filter(|t| !s.transferred.contains(&track_key(t)))
+                    .count() as u32,
             },
-            None => SyncInfo { previously_transferred: false, yt_playlist_id: None, new_tracks: p.tracks.len() as u32 },
+            None => SyncInfo {
+                previously_transferred: false,
+                yt_playlist_id: None,
+                new_tracks: p.tracks.len() as u32,
+            },
         }
     }
 }
@@ -101,9 +112,17 @@ fn backup(path: &Path) -> Option<PathBuf> {
     let name = path.file_name()?.to_string_lossy().into_owned();
     let mut src = std::fs::File::open(path).ok()?;
     for n in 0..100u32 {
-        let candidate = if n == 0 { format!("{name}.bak-{secs}") } else { format!("{name}.bak-{secs}-{n}") };
+        let candidate = if n == 0 {
+            format!("{name}.bak-{secs}")
+        } else {
+            format!("{name}.bak-{secs}-{n}")
+        };
         let dest = path.with_file_name(candidate);
-        match std::fs::OpenOptions::new().write(true).create_new(true).open(&dest) {
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&dest)
+        {
             Ok(mut out) => {
                 return std::io::copy(&mut src, &mut out).ok().map(|_| dest);
             }
@@ -120,7 +139,14 @@ mod tests {
     use crate::model::Track;
 
     fn t(title: &str) -> Track {
-        Track { title: title.into(), artists: vec!["A".into()], album: None, duration_ms: None, isrc: None, uri: None }
+        Track {
+            title: title.into(),
+            artists: vec!["A".into()],
+            album: None,
+            duration_ms: None,
+            isrc: None,
+            uri: None,
+        }
     }
 
     #[test]
@@ -128,11 +154,19 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("nakil-store-{}", std::process::id()));
         let path = dir.join("sync.json");
         let mut s = Store::open(&path);
-        let p = Playlist { id: "p1".into(), name: "P".into(), owner: None, tracks: vec![t("x"), t("y")] };
+        let p = Playlist {
+            id: "p1".into(),
+            name: "P".into(),
+            owner: None,
+            tracks: vec![t("x"), t("y")],
+        };
         assert_eq!(s.sync_info(&p).new_tracks, 2);
         s.data.playlists.insert(
             "p1".into(),
-            PlaylistSync { yt_playlist_id: "PL1".into(), transferred: [track_key(&t("x"))].into_iter().collect() },
+            PlaylistSync {
+                yt_playlist_id: "PL1".into(),
+                transferred: [track_key(&t("x"))].into_iter().collect(),
+            },
         );
         s.save().unwrap();
         let s2 = Store::open(&path);
@@ -162,7 +196,10 @@ mod tests {
             .collect();
         baks.sort();
         assert_eq!(baks.len(), 2, "{baks:?}");
-        let contents: Vec<String> = baks.iter().map(|b| std::fs::read_to_string(dir.join(b)).unwrap()).collect();
+        let contents: Vec<String> = baks
+            .iter()
+            .map(|b| std::fs::read_to_string(dir.join(b)).unwrap())
+            .collect();
         assert!(contents.contains(&"{not json".to_string()));
         assert!(contents.contains(&"{still not json".to_string()));
         let _ = std::fs::remove_dir_all(dir);
@@ -182,7 +219,8 @@ mod tests {
     #[test]
     fn unreadable_file_is_backed_up() {
         // Not UTF-8: a read error other than NotFound.
-        let dir = std::env::temp_dir().join(format!("nakil-store-unreadable-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("nakil-store-unreadable-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("sync.json");

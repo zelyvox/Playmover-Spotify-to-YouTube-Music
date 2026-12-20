@@ -23,7 +23,8 @@ const TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
 const API: &str = "https://api.spotify.com/v1";
 const KEY_CLIENT: &str = "spotify.client_id";
 const KEY_TOKEN: &str = "spotify.token";
-const VERIFIER_ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
+const VERIFIER_ALPHABET: &[u8] =
+    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
 const MAX_RETRIES: u32 = 5;
 
@@ -46,14 +47,19 @@ impl std::fmt::Debug for Token {
 }
 
 fn now_secs() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 // ---------- pure helpers ----------
 
 fn random_string(len: usize) -> String {
     let mut rng = rand::thread_rng();
-    (0..len).map(|_| VERIFIER_ALPHABET[rng.gen_range(0..VERIFIER_ALPHABET.len())] as char).collect()
+    (0..len)
+        .map(|_| VERIFIER_ALPHABET[rng.gen_range(0..VERIFIER_ALPHABET.len())] as char)
+        .collect()
 }
 
 fn challenge_for(verifier: &str) -> String {
@@ -75,9 +81,15 @@ fn authorize_url(client_id: &str, state: &str, challenge: &str) -> String {
 
 #[derive(PartialEq)]
 enum Callback {
-    Code { code: String, state: String },
+    Code {
+        code: String,
+        state: String,
+    },
     /// `error=` (or no code); honoured only with the matching `state`.
-    Error { error: String, state: Option<String> },
+    Error {
+        error: String,
+        state: Option<String>,
+    },
     /// A request to some other path (favicon etc.).
     Other,
 }
@@ -86,7 +98,9 @@ enum Callback {
 impl std::fmt::Debug for Callback {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Callback::Code { .. } => f.write_str("Callback::Code { code: <redacted>, state: <redacted> }"),
+            Callback::Code { .. } => {
+                f.write_str("Callback::Code { code: <redacted>, state: <redacted> }")
+            }
             Callback::Error { error, state } => f
                 .debug_struct("Callback::Error")
                 .field("error", error)
@@ -112,7 +126,10 @@ fn judge(cb: Callback, expected_state: &str) -> Verdict {
     match cb {
         Callback::Other => Verdict::NotOurs,
         Callback::Code { code, state } if state == expected_state => Verdict::Code(code),
-        Callback::Error { error, state: Some(state) } if state == expected_state => Verdict::Failed(error),
+        Callback::Error {
+            error,
+            state: Some(state),
+        } if state == expected_state => Verdict::Failed(error),
         _ => Verdict::BadState,
     }
 }
@@ -125,7 +142,9 @@ fn parse_callback(request: &str) -> Callback {
         return Callback::Other;
     }
     let target = parts.next().unwrap_or("");
-    let Ok(u) = url::Url::parse(&format!("http://127.0.0.1{target}")) else { return Callback::Other };
+    let Ok(u) = url::Url::parse(&format!("http://127.0.0.1{target}")) else {
+        return Callback::Other;
+    };
     if u.path() != "/callback" {
         return Callback::Other;
     }
@@ -145,7 +164,10 @@ fn parse_callback(request: &str) -> Callback {
     }
     match (code, state) {
         (Some(code), Some(state)) => Callback::Code { code, state },
-        (_, state) => Callback::Error { error: "missing_code".into(), state },
+        (_, state) => Callback::Error {
+            error: "missing_code".into(),
+            state,
+        },
     }
 }
 
@@ -170,14 +192,24 @@ fn track_from_json(t: &Value) -> Option<Track> {
     let artists = t
         .get("artists")
         .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(|x| x.get("name").and_then(Value::as_str).map(String::from)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.get("name").and_then(Value::as_str).map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
     Some(Track {
         title,
         artists,
-        album: t.pointer("/album/name").and_then(Value::as_str).map(String::from),
+        album: t
+            .pointer("/album/name")
+            .and_then(Value::as_str)
+            .map(String::from),
         duration_ms: t.get("duration_ms").and_then(Value::as_u64),
-        isrc: t.pointer("/external_ids/isrc").and_then(Value::as_str).map(String::from),
+        isrc: t
+            .pointer("/external_ids/isrc")
+            .and_then(Value::as_str)
+            .map(String::from),
         uri: t.get("uri").and_then(Value::as_str).map(String::from),
     })
 }
@@ -194,24 +226,29 @@ fn item_track(it: &Value) -> Option<Track> {
 /// URL of the next page, or None when the listing is finished. Only an
 /// https URL on api.spotify.com is followed (it gets our bearer token).
 fn next_page(page: &Value) -> Option<String> {
-    let raw = page.get("next").and_then(Value::as_str).filter(|s| !s.is_empty())?;
+    let raw = page
+        .get("next")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())?;
     let u = url::Url::parse(raw).ok()?;
-    (u.scheme() == "https" && u.host_str() == Some("api.spotify.com") && u.port().is_none()).then(|| raw.to_string())
+    (u.scheme() == "https" && u.host_str() == Some("api.spotify.com") && u.port().is_none())
+        .then(|| raw.to_string())
 }
 
 // ---------- token / session ----------
 
 fn load_token() -> AppResult<Option<Token>> {
     match secrets::get(KEY_TOKEN)? {
-        Some(raw) => Ok(Some(
-            serde_json::from_str(&raw).map_err(|_| AppError::Storage("stored Spotify session is damaged; log in again".into()))?,
-        )),
+        Some(raw) => Ok(Some(serde_json::from_str(&raw).map_err(|_| {
+            AppError::Storage("stored Spotify session is damaged; log in again".into())
+        })?)),
         None => Ok(None),
     }
 }
 
 fn save_token(t: &Token) -> AppResult<()> {
-    let raw = serde_json::to_string(t).map_err(|_| AppError::Storage("could not encode session".into()))?;
+    let raw = serde_json::to_string(t)
+        .map_err(|_| AppError::Storage("could not encode session".into()))?;
     secrets::set(KEY_TOKEN, &raw)
 }
 
@@ -226,7 +263,11 @@ fn token_from_response(v: &Value, old_refresh: Option<&str>) -> AppResult<Token>
         .or(old_refresh)
         .ok_or_else(|| AppError::Auth("Spotify did not return a refresh token".into()))?;
     let ttl = v.get("expires_in").and_then(Value::as_u64).unwrap_or(3600);
-    Ok(Token { access_token: access.into(), refresh_token: refresh.into(), expires_at: now_secs() + ttl })
+    Ok(Token {
+        access_token: access.into(),
+        refresh_token: refresh.into(),
+        expires_at: now_secs() + ttl,
+    })
 }
 
 async fn token_request(http: &reqwest::Client, form: &[(&str, &str)]) -> AppResult<Value> {
@@ -236,9 +277,14 @@ async fn token_request(http: &reqwest::Client, form: &[(&str, &str)]) -> AppResu
     if status.is_success() {
         Ok(body)
     } else if status.as_u16() == 400 || status.as_u16() == 401 {
-        Err(AppError::Auth("Spotify rejected the login or session; please log in again".into()))
+        Err(AppError::Auth(
+            "Spotify rejected the login or session; please log in again".into(),
+        ))
     } else {
-        Err(AppError::Network(format!("Spotify token endpoint returned HTTP {}", status.as_u16())))
+        Err(AppError::Network(format!(
+            "Spotify token endpoint returned HTTP {}",
+            status.as_u16()
+        )))
     }
 }
 
@@ -250,9 +296,15 @@ struct Session<'a> {
 
 impl<'a> Session<'a> {
     async fn open(http: &'a reqwest::Client) -> AppResult<Session<'a>> {
-        let client_id = secrets::get(KEY_CLIENT)?.ok_or_else(|| AppError::Auth("not logged in to Spotify".into()))?;
-        let token = load_token()?.ok_or_else(|| AppError::Auth("not logged in to Spotify".into()))?;
-        let mut s = Session { http, client_id, token };
+        let client_id = secrets::get(KEY_CLIENT)?
+            .ok_or_else(|| AppError::Auth("not logged in to Spotify".into()))?;
+        let token =
+            load_token()?.ok_or_else(|| AppError::Auth("not logged in to Spotify".into()))?;
+        let mut s = Session {
+            http,
+            client_id,
+            token,
+        };
         if s.token.expires_at <= now_secs() + 30 {
             s.refresh().await?;
         }
@@ -262,7 +314,11 @@ impl<'a> Session<'a> {
     async fn refresh(&mut self) -> AppResult<()> {
         let v = token_request(
             self.http,
-            &[("grant_type", "refresh_token"), ("refresh_token", &self.token.refresh_token), ("client_id", &self.client_id)],
+            &[
+                ("grant_type", "refresh_token"),
+                ("refresh_token", &self.token.refresh_token),
+                ("client_id", &self.client_id),
+            ],
         )
         .await?;
         self.token = token_from_response(&v, Some(&self.token.refresh_token))?;
@@ -275,7 +331,12 @@ impl<'a> Session<'a> {
         let mut retries = 0;
         let mut refreshed = false;
         loop {
-            let resp = self.http.get(url).bearer_auth(&self.token.access_token).send().await?;
+            let resp = self
+                .http
+                .get(url)
+                .bearer_auth(&self.token.access_token)
+                .send()
+                .await?;
             let status = resp.status().as_u16();
             if status == 401 && !refreshed {
                 refreshed = true;
@@ -284,7 +345,9 @@ impl<'a> Session<'a> {
             }
             if status == 429 {
                 if retries >= MAX_RETRIES {
-                    return Err(AppError::Network("Spotify is rate limiting requests; try again later".into()));
+                    return Err(AppError::Network(
+                        "Spotify is rate limiting requests; try again later".into(),
+                    ));
                 }
                 retries += 1;
                 let wait = resp
@@ -306,7 +369,9 @@ impl<'a> Session<'a> {
         let (status, body) = self.get_raw(url).await?;
         match status {
             200..=299 => Ok(body),
-            401 | 403 => Err(AppError::Auth("Spotify denied access; please log in again".into())),
+            401 | 403 => Err(AppError::Auth(
+                "Spotify denied access; please log in again".into(),
+            )),
             s => Err(AppError::Network(format!("Spotify returned HTTP {s}"))),
         }
     }
@@ -328,7 +393,9 @@ pub async fn login(
     let url = authorize_url(client_id, &state, &challenge_for(&verifier));
 
     let listener = TcpListener::bind(LISTEN_ADDR).await.map_err(|_| {
-        AppError::Input("port 43821 is busy (another Nakil login running?); close it and try again".into())
+        AppError::Input(
+            "port 43821 is busy (another Nakil login running?); close it and try again".into(),
+        )
     })?;
     open_url(&url)?;
 
@@ -356,7 +423,10 @@ pub async fn login(
 
 async fn wait_for_callback(listener: &TcpListener, expected_state: &str) -> AppResult<String> {
     loop {
-        let (mut sock, _) = listener.accept().await.map_err(|_| AppError::Network("local login server failed".into()))?;
+        let (mut sock, _) = listener
+            .accept()
+            .await
+            .map_err(|_| AppError::Network("local login server failed".into()))?;
         let mut buf = vec![0u8; 8192];
         let n = match tokio::time::timeout(Duration::from_secs(5), sock.read(&mut buf)).await {
             Ok(Ok(n)) => n,
@@ -390,20 +460,37 @@ async fn wait_for_callback(listener: &TcpListener, expected_state: &str) -> AppR
 pub async fn status(http: &reqwest::Client) -> AppResult<SpotifyApiStatus> {
     let client_id = secrets::get(KEY_CLIENT)?;
     if client_id.is_none() || load_token()?.is_none() {
-        return Ok(SpotifyApiStatus { logged_in: false, client_id, display_name: None });
+        return Ok(SpotifyApiStatus {
+            logged_in: false,
+            client_id,
+            display_name: None,
+        });
     }
     let mut s = match Session::open(http).await {
         Ok(s) => s,
-        Err(AppError::Auth(_)) => return Ok(SpotifyApiStatus { logged_in: false, client_id, display_name: None }),
+        Err(AppError::Auth(_)) => {
+            return Ok(SpotifyApiStatus {
+                logged_in: false,
+                client_id,
+                display_name: None,
+            });
+        }
         Err(e) => return Err(e),
     };
     match s.get(&format!("{API}/me")).await {
         Ok(me) => Ok(SpotifyApiStatus {
             logged_in: true,
             client_id,
-            display_name: me.get("display_name").and_then(Value::as_str).map(String::from),
+            display_name: me
+                .get("display_name")
+                .and_then(Value::as_str)
+                .map(String::from),
         }),
-        Err(AppError::Auth(_)) => Ok(SpotifyApiStatus { logged_in: false, client_id, display_name: None }),
+        Err(AppError::Auth(_)) => Ok(SpotifyApiStatus {
+            logged_in: false,
+            client_id,
+            display_name: None,
+        }),
         Err(e) => Err(e),
     }
 }
@@ -420,7 +507,12 @@ pub async fn load_library(http: &reqwest::Client) -> AppResult<Library> {
     let mut next = Some(format!("{API}/me/tracks?limit=50&offset=0"));
     while let Some(url) = next {
         let page = s.get(&url).await?;
-        for it in page.get("items").and_then(Value::as_array).into_iter().flatten() {
+        for it in page
+            .get("items")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             match it.get("track").and_then(track_from_json) {
                 Some(t) => lib.liked.push(t),
                 None => lib.skipped += 1,
@@ -433,10 +525,22 @@ pub async fn load_library(http: &reqwest::Client) -> AppResult<Library> {
     let mut next = Some(format!("{API}/me/playlists?limit=50"));
     while let Some(url) = next {
         let page = s.get(&url).await?;
-        for p in page.get("items").and_then(Value::as_array).into_iter().flatten() {
+        for p in page
+            .get("items")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             if let Some(id) = p.get("id").and_then(Value::as_str) {
-                let name = p.get("name").and_then(Value::as_str).unwrap_or("Untitled").to_string();
-                let owner = p.pointer("/owner/display_name").and_then(Value::as_str).map(String::from);
+                let name = p
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Untitled")
+                    .to_string();
+                let owner = p
+                    .pointer("/owner/display_name")
+                    .and_then(Value::as_str)
+                    .map(String::from);
                 metas.push((id.to_string(), name, owner));
             }
         }
@@ -455,10 +559,19 @@ pub async fn load_library(http: &reqwest::Client) -> AppResult<Library> {
                     forbidden = true;
                     break;
                 }
-                401 => return Err(AppError::Auth("Spotify denied access; please log in again".into())),
+                401 => {
+                    return Err(AppError::Auth(
+                        "Spotify denied access; please log in again".into(),
+                    ));
+                }
                 code => return Err(AppError::Network(format!("Spotify returned HTTP {code}"))),
             }
-            for it in page.get("items").and_then(Value::as_array).into_iter().flatten() {
+            for it in page
+                .get("items")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
                 match item_track(it) {
                     Some(t) => tracks.push(t),
                     None => lib.skipped += 1,
@@ -470,7 +583,12 @@ pub async fn load_library(http: &reqwest::Client) -> AppResult<Library> {
             lib.skipped += 1;
             continue;
         }
-        lib.playlists.push(Playlist { id, name, owner, tracks });
+        lib.playlists.push(Playlist {
+            id,
+            name,
+            owner,
+            tracks,
+        });
     }
     Ok(lib)
 }
@@ -509,11 +627,17 @@ mod tests {
     fn callback() {
         assert_eq!(
             parse_callback("GET /callback?code=abc%20d&state=xyz HTTP/1.1\r\nHost: x\r\n\r\n"),
-            Callback::Code { code: "abc d".into(), state: "xyz".into() }
+            Callback::Code {
+                code: "abc d".into(),
+                state: "xyz".into()
+            }
         );
         assert_eq!(
             parse_callback("GET /callback?error=access_denied&state=x HTTP/1.1"),
-            Callback::Error { error: "access_denied".into(), state: Some("x".into()) }
+            Callback::Error {
+                error: "access_denied".into(),
+                state: Some("x".into())
+            }
         );
         assert_eq!(parse_callback("GET /favicon.ico HTTP/1.1"), Callback::Other);
         assert_eq!(parse_callback("POST /callback HTTP/1.1"), Callback::Other);
@@ -522,26 +646,54 @@ mod tests {
     #[test]
     fn callback_state_rules() {
         let j = |req: &str| judge(parse_callback(req), "good");
-        assert_eq!(j("GET /callback?code=c&state=good HTTP/1.1"), Verdict::Code("c".into()));
-        assert_eq!(j("GET /callback?code=c&state=bad HTTP/1.1"), Verdict::BadState);
+        assert_eq!(
+            j("GET /callback?code=c&state=good HTTP/1.1"),
+            Verdict::Code("c".into())
+        );
+        assert_eq!(
+            j("GET /callback?code=c&state=bad HTTP/1.1"),
+            Verdict::BadState
+        );
         assert_eq!(j("GET /callback?code=c HTTP/1.1"), Verdict::BadState);
         // error= counts only with the matching state
-        assert_eq!(j("GET /callback?error=access_denied&state=good HTTP/1.1"), Verdict::Failed("access_denied".into()));
-        assert_eq!(j("GET /callback?error=access_denied&state=bad HTTP/1.1"), Verdict::BadState);
-        assert_eq!(j("GET /callback?error=access_denied HTTP/1.1"), Verdict::BadState);
+        assert_eq!(
+            j("GET /callback?error=access_denied&state=good HTTP/1.1"),
+            Verdict::Failed("access_denied".into())
+        );
+        assert_eq!(
+            j("GET /callback?error=access_denied&state=bad HTTP/1.1"),
+            Verdict::BadState
+        );
+        assert_eq!(
+            j("GET /callback?error=access_denied HTTP/1.1"),
+            Verdict::BadState
+        );
         assert_eq!(j("GET /callback HTTP/1.1"), Verdict::BadState);
-        assert_eq!(j("GET /callback?state=good HTTP/1.1"), Verdict::Failed("missing_code".into()));
+        assert_eq!(
+            j("GET /callback?state=good HTTP/1.1"),
+            Verdict::Failed("missing_code".into())
+        );
         assert_eq!(j("GET /favicon.ico HTTP/1.1"), Verdict::NotOurs);
     }
 
     #[test]
     fn debug_is_redacted() {
-        let t = Token { access_token: "AT-secret".into(), refresh_token: "RT-secret".into(), expires_at: 5 };
+        let t = Token {
+            access_token: "AT-secret".into(),
+            refresh_token: "RT-secret".into(),
+            expires_at: 5,
+        };
         let s = format!("{t:?}");
         assert!(!s.contains("secret") && s.contains("expires_at"));
-        let c = Callback::Code { code: "code-secret".into(), state: "state-secret".into() };
+        let c = Callback::Code {
+            code: "code-secret".into(),
+            state: "state-secret".into(),
+        };
         assert!(!format!("{c:?}").contains("secret"));
-        let e = Callback::Error { error: "access_denied".into(), state: Some("state-secret".into()) };
+        let e = Callback::Error {
+            error: "access_denied".into(),
+            state: Some("state-secret".into()),
+        };
         assert!(!format!("{e:?}").contains("secret"));
     }
 
@@ -582,9 +734,14 @@ mod tests {
 
     #[test]
     fn token_parse() {
-        let t = token_from_response(&json!({"access_token":"a","expires_in":10}), Some("old")).unwrap();
+        let t =
+            token_from_response(&json!({"access_token":"a","expires_in":10}), Some("old")).unwrap();
         assert_eq!(t.refresh_token, "old");
-        let t = token_from_response(&json!({"access_token":"a","refresh_token":"new"}), Some("old")).unwrap();
+        let t = token_from_response(
+            &json!({"access_token":"a","refresh_token":"new"}),
+            Some("old"),
+        )
+        .unwrap();
         assert_eq!(t.refresh_token, "new");
         assert!(token_from_response(&json!({"access_token":"a"}), None).is_err());
     }

@@ -66,7 +66,9 @@ pub fn build_report(plays: &[Play]) -> Option<ListeningReport> {
         last = last.max(p.end);
         by_hour[p.end.hour() as usize] += p.ms;
         by_weekday[p.end.weekday().num_days_from_monday() as usize] += p.ms;
-        *by_month.entry(format!("{:04}-{:02}", p.end.year(), p.end.month())).or_default() += p.ms;
+        *by_month
+            .entry(format!("{:04}-{:02}", p.end.year(), p.end.month()))
+            .or_default() += p.ms;
 
         let key = match &p.uri {
             Some(u) if !u.is_empty() => u.clone(),
@@ -88,11 +90,13 @@ pub fn build_report(plays: &[Play]) -> Option<ListeningReport> {
             t.album = p.album.clone();
         }
 
-        let a = artists.entry(p.artist.to_lowercase()).or_insert_with(|| ArtistAgg {
-            name: p.artist.clone(),
-            ms: 0,
-            plays: 0,
-        });
+        let a = artists
+            .entry(p.artist.to_lowercase())
+            .or_insert_with(|| ArtistAgg {
+                name: p.artist.clone(),
+                ms: 0,
+                plays: 0,
+            });
         a.ms += p.ms;
         if counted {
             a.plays += 1;
@@ -126,13 +130,20 @@ pub fn build_report(plays: &[Play]) -> Option<ListeningReport> {
             .collect(),
         top_artists: top_artists
             .into_iter()
-            .map(|a| TopArtist { name: a.name, minutes: round1(minutes(a.ms)), plays: a.plays })
+            .map(|a| TopArtist {
+                name: a.name,
+                minutes: round1(minutes(a.ms)),
+                plays: a.plays,
+            })
             .collect(),
         by_hour: by_hour.iter().map(|&m| round1(minutes(m))).collect(),
         by_weekday: by_weekday.iter().map(|&m| round1(minutes(m))).collect(),
         by_month: months
             .into_iter()
-            .map(|(month, m)| MonthMinutes { month, minutes: round1(minutes(m)) })
+            .map(|(month, m)| MonthMinutes {
+                month,
+                minutes: round1(minutes(m)),
+            })
             .collect(),
     })
 }
@@ -163,7 +174,13 @@ mod tests {
         let plays = vec![
             play("Song", "A", None, "2024-01-01 10:00", 60_000),
             play("song", "a", None, "2024-01-02 10:30", 120_000),
-            play("Skip", "B", Some("spotify:track:x"), "2024-02-03 23:00", 10_000),
+            play(
+                "Skip",
+                "B",
+                Some("spotify:track:x"),
+                "2024-02-03 23:00",
+                10_000,
+            ),
         ];
         let r = build_report(&plays).unwrap();
         assert_eq!(r.total_plays, 2);

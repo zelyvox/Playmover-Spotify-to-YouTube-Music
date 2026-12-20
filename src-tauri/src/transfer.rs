@@ -2,8 +2,8 @@
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use futures::stream::{self, StreamExt};
@@ -14,7 +14,7 @@ use crate::error::{AppError, AppResult};
 use crate::matcher::{build_query, pick, track_key};
 use crate::model::*;
 use crate::store::{CachedMatch, PlaylistSync, Store};
-use crate::ytmusic::client::{YtmClient, ADD_BATCH};
+use crate::ytmusic::client::{ADD_BATCH, YtmClient};
 
 const SEARCH_CONCURRENCY: usize = 4;
 
@@ -26,7 +26,10 @@ pub struct Jobs {
 impl Jobs {
     pub fn start(&self, id: &str) -> Arc<AtomicBool> {
         let flag = Arc::new(AtomicBool::new(false));
-        self.flags.lock().expect("jobs lock").insert(id.to_string(), flag.clone());
+        self.flags
+            .lock()
+            .expect("jobs lock")
+            .insert(id.to_string(), flag.clone());
         flag
     }
     pub fn cancel(&self, id: &str) {
@@ -109,7 +112,16 @@ pub async fn match_tracks(
             if let Some(c) = s.data.matches.get(k) {
                 let r = from_cache(k, t, c);
                 done += 1;
-                let _ = app.emit("match-progress", MatchProgress { job_id: job_id.into(), done, total, index: i as u32, result: r.clone() });
+                let _ = app.emit(
+                    "match-progress",
+                    MatchProgress {
+                        job_id: job_id.into(),
+                        done,
+                        total,
+                        index: i as u32,
+                        result: r.clone(),
+                    },
+                );
                 results.insert(k.clone(), r);
             } else {
                 todo.push((i, k.clone(), t.clone()));
@@ -165,7 +177,16 @@ pub async fn match_tracks(
             }
         };
         done += 1;
-        let _ = app.emit("match-progress", MatchProgress { job_id: job_id.into(), done, total, index: i as u32, result: r.clone() });
+        let _ = app.emit(
+            "match-progress",
+            MatchProgress {
+                job_id: job_id.into(),
+                done,
+                total,
+                index: i as u32,
+                result: r.clone(),
+            },
+        );
         results.insert(k, r);
     }
     store.lock().await.save()?;
@@ -179,22 +200,49 @@ pub async fn match_tracks(
     {
         return Err(e);
     }
-    Ok(order.iter().filter_map(|k| results.get(k).cloned()).collect())
+    Ok(order
+        .iter()
+        .filter_map(|k| results.get(k).cloned())
+        .collect())
 }
 
 /// Remember the user's own pick (or skip) for a track.
 pub async fn choose(store: &Mutex<Store>, key: &str, song: Option<YtmSong>) -> AppResult<()> {
     let mut s = store.lock().await;
-    let alternatives = s.data.matches.get(key).map(|c| c.alternatives.clone()).unwrap_or_default();
-    let status = if song.is_some() { MatchStatus::Matched } else { MatchStatus::NotFound };
-    s.data.matches.insert(key.to_string(), CachedMatch { song, status, confidence: 1.0, manual: true, alternatives });
+    let alternatives = s
+        .data
+        .matches
+        .get(key)
+        .map(|c| c.alternatives.clone())
+        .unwrap_or_default();
+    let status = if song.is_some() {
+        MatchStatus::Matched
+    } else {
+        MatchStatus::NotFound
+    };
+    s.data.matches.insert(
+        key.to_string(),
+        CachedMatch {
+            song,
+            status,
+            confidence: 1.0,
+            manual: true,
+            alternatives,
+        },
+    );
     s.save()
 }
 
 fn progress(app: &AppHandle, job: &str, item: &str, done: u32, total: u32, message: &str) {
     let _ = app.emit(
         "transfer-progress",
-        TransferProgress { job_id: job.into(), item: item.into(), done, total, message: message.into() },
+        TransferProgress {
+            job_id: job.into(),
+            item: item.into(),
+            done,
+            total,
+            message: message.into(),
+        },
     );
 }
 
@@ -248,7 +296,12 @@ struct Outcome {
 }
 
 /// Close an item: an error stop counts everything not added as failed.
-fn finish(mut rep: ItemReport, stop: Option<AppError>, saved: AppResult<()>, total: u32) -> Outcome {
+fn finish(
+    mut rep: ItemReport,
+    stop: Option<AppError>,
+    saved: AppResult<()>,
+    total: u32,
+) -> Outcome {
     let flow = stop.as_ref().map_or(Flow::Next, flow_for);
     if let Some(e) = stop
         && !matches!(e, AppError::Cancelled)
@@ -272,7 +325,10 @@ pub async fn run_transfer(
     job_id: &str,
     plan: TransferPlan,
 ) -> AppResult<TransferReport> {
-    let mut report = TransferReport { items: Vec::new(), cancelled: false };
+    let mut report = TransferReport {
+        items: Vec::new(),
+        cancelled: false,
+    };
     for item in plan.items {
         if cancel.load(Ordering::SeqCst) {
             report.cancelled = true;
@@ -280,7 +336,9 @@ pub async fn run_transfer(
         }
         let out = match item.kind {
             PlanKind::Liked => transfer_liked(app, client, store, &cancel, job_id, &item).await,
-            PlanKind::Playlist => transfer_playlist(app, client, store, &cancel, job_id, &item).await,
+            PlanKind::Playlist => {
+                transfer_playlist(app, client, store, &cancel, job_id, &item).await
+            }
         };
         match out.flow {
             Flow::Next => report.items.push(out.report),
@@ -310,7 +368,14 @@ async fn transfer_liked(
     job: &str,
     item: &PlanItem,
 ) -> Outcome {
-    let mut rep = ItemReport { kind: PlanKind::Liked, name: item.name.clone(), playlist_id: None, added: 0, failed: 0, error: None };
+    let mut rep = ItemReport {
+        kind: PlanKind::Liked,
+        name: item.name.clone(),
+        playlist_id: None,
+        added: 0,
+        failed: 0,
+        error: None,
+    };
     let liked = store.lock().await.data.liked.clone();
     let todo: Vec<_> = entries(item)
         .into_iter()
@@ -355,7 +420,14 @@ async fn transfer_playlist(
     job: &str,
     item: &PlanItem,
 ) -> Outcome {
-    let mut rep = ItemReport { kind: PlanKind::Playlist, name: item.name.clone(), playlist_id: None, added: 0, failed: 0, error: None };
+    let mut rep = ItemReport {
+        kind: PlanKind::Playlist,
+        name: item.name.clone(),
+        playlist_id: None,
+        added: 0,
+        failed: 0,
+        error: None,
+    };
     let prior = match &item.source_id {
         Some(id) => store.lock().await.data.playlists.get(id).cloned(),
         None => None,
@@ -370,7 +442,10 @@ async fn transfer_playlist(
         _ => {
             progress(app, job, &item.name, 0, todo.len() as u32, "creating");
             let desc = item.description.clone().unwrap_or_default();
-            match client.create_playlist(&item.name, &desc, item.privacy).await {
+            match client
+                .create_playlist(&item.name, &desc, item.privacy)
+                .await
+            {
                 Ok(id) => id,
                 Err(e) => return finish(rep, Some(e), Ok(()), todo.len() as u32),
             }
@@ -398,7 +473,10 @@ async fn transfer_playlist(
                         stop = Some(AppError::Cancelled);
                         break 'chunks;
                     }
-                    match client.add_batch(&playlist_id, std::slice::from_ref(v)).await {
+                    match client
+                        .add_batch(&playlist_id, std::slice::from_ref(v))
+                        .await
+                    {
                         Ok(()) => {
                             rep.added += 1;
                             done_keys.extend(keys.iter().cloned());
@@ -417,17 +495,39 @@ async fn transfer_playlist(
                 break;
             }
         }
-        progress(app, job, &item.name, rep.added + rep.failed, total, "adding");
+        progress(
+            app,
+            job,
+            &item.name,
+            rep.added + rep.failed,
+            total,
+            "adding",
+        );
     }
     let saved = record(store, item, &playlist_id, &done_keys, append).await;
     finish(rep, stop, saved, total)
 }
 
 /// Remember what went where. A fresh (non-append) run replaces the earlier record.
-async fn record(store: &Mutex<Store>, item: &PlanItem, playlist_id: &str, keys: &[String], append: bool) -> AppResult<()> {
-    let Some(src) = &item.source_id else { return Ok(()) };
+async fn record(
+    store: &Mutex<Store>,
+    item: &PlanItem,
+    playlist_id: &str,
+    keys: &[String],
+    append: bool,
+) -> AppResult<()> {
+    let Some(src) = &item.source_id else {
+        return Ok(());
+    };
     let mut s = store.lock().await;
-    let entry = s.data.playlists.entry(src.clone()).or_insert_with(|| PlaylistSync { yt_playlist_id: playlist_id.into(), transferred: Default::default() });
+    let entry = s
+        .data
+        .playlists
+        .entry(src.clone())
+        .or_insert_with(|| PlaylistSync {
+            yt_playlist_id: playlist_id.into(),
+            transferred: Default::default(),
+        });
     if !append {
         entry.yt_playlist_id = playlist_id.into();
         entry.transferred.clear();
@@ -439,7 +539,10 @@ async fn record(store: &Mutex<Store>, item: &PlanItem, playlist_id: &str, keys: 
 // ---------- reports ----------
 
 fn extension(path: &std::path::Path) -> String {
-    path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase()
+    path.extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
 }
 
 /// Spreadsheet apps run a cell that starts with one of these as a formula.
@@ -456,7 +559,8 @@ fn csv_err<E>(_: E) -> AppError {
 }
 
 fn write_row<W: std::io::Write>(w: &mut csv::Writer<W>, cells: &[&str]) -> AppResult<()> {
-    w.write_record(cells.iter().map(|c| csv_safe(c).into_owned())).map_err(csv_err)
+    w.write_record(cells.iter().map(|c| csv_safe(c).into_owned()))
+        .map_err(csv_err)
 }
 
 pub fn save_report_csv(path: &std::path::Path, report: &TransferReport) -> AppResult<()> {
@@ -464,14 +568,31 @@ pub fn save_report_csv(path: &std::path::Path, report: &TransferReport) -> AppRe
         return Err(AppError::Input("the report file must end in .csv".into()));
     }
     let mut w = csv::Writer::from_path(path).map_err(csv_err)?;
-    write_row(&mut w, &["kind", "name", "playlist_url", "added", "failed", "error"])?;
+    write_row(
+        &mut w,
+        &["kind", "name", "playlist_url", "added", "failed", "error"],
+    )?;
     for i in &report.items {
-        let url = i.playlist_id.as_ref().map(|p| format!("https://music.youtube.com/playlist?list={p}")).unwrap_or_default();
+        let url = i
+            .playlist_id
+            .as_ref()
+            .map(|p| format!("https://music.youtube.com/playlist?list={p}"))
+            .unwrap_or_default();
         let kind = match i.kind {
             PlanKind::Liked => "liked",
             PlanKind::Playlist => "playlist",
         };
-        write_row(&mut w, &[kind, &i.name, &url, &i.added.to_string(), &i.failed.to_string(), i.error.as_deref().unwrap_or("")])?;
+        write_row(
+            &mut w,
+            &[
+                kind,
+                &i.name,
+                &url,
+                &i.added.to_string(),
+                &i.failed.to_string(),
+                i.error.as_deref().unwrap_or(""),
+            ],
+        )?;
     }
     w.flush().map_err(csv_err)
 }
@@ -484,19 +605,37 @@ fn search_url(row: &MissingRow) -> String {
 }
 
 fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
 }
 
 pub fn save_missing_report(path: &std::path::Path, rows: &[MissingRow]) -> AppResult<()> {
     let ext = extension(path);
     if !matches!(ext.as_str(), "html" | "htm" | "csv") {
-        return Err(AppError::Input("the report file must end in .html, .htm or .csv".into()));
+        return Err(AppError::Input(
+            "the report file must end in .html, .htm or .csv".into(),
+        ));
     }
     if ext == "csv" {
         let mut w = csv::Writer::from_path(path).map_err(csv_err)?;
-        write_row(&mut w, &["title", "artists", "playlist", "reason", "search_url"])?;
+        write_row(
+            &mut w,
+            &["title", "artists", "playlist", "reason", "search_url"],
+        )?;
         for r in rows {
-            write_row(&mut w, &[&r.title, &r.artists.join(", "), &r.playlist, &r.reason, &search_url(r)])?;
+            write_row(
+                &mut w,
+                &[
+                    &r.title,
+                    &r.artists.join(", "),
+                    &r.playlist,
+                    &r.reason,
+                    &search_url(r),
+                ],
+            )?;
         }
         return w.flush().map_err(csv_err);
     }
@@ -544,7 +683,13 @@ mod tests {
     #[test]
     fn entries_dedupe_and_keep_keys() {
         let e = entries(&plan(&["a", "b", "a", ""], &["k1", "k2", "k3", "k4"]));
-        assert_eq!(e, vec![("a".into(), vec!["k1".to_string(), "k3".to_string()]), ("b".into(), vec!["k2".to_string()])]);
+        assert_eq!(
+            e,
+            vec![
+                ("a".into(), vec!["k1".to_string(), "k3".to_string()]),
+                ("b".into(), vec!["k2".to_string()])
+            ]
+        );
     }
 
     #[test]
@@ -568,14 +713,29 @@ mod tests {
         assert_eq!(flow_for(&AppError::RateLimited("x".into())), Flow::Stop);
         assert_eq!(flow_for(&AppError::Network("x".into())), Flow::Next);
         assert_eq!(flow_for(&AppError::Cancelled), Flow::Cancelled);
-        let rep = ItemReport { kind: PlanKind::Playlist, name: "p".into(), playlist_id: Some("PL1".into()), added: 3, failed: 0, error: None };
-        let out = finish(rep.clone(), Some(AppError::Auth("signed out".into())), Ok(()), 10);
+        let rep = ItemReport {
+            kind: PlanKind::Playlist,
+            name: "p".into(),
+            playlist_id: Some("PL1".into()),
+            added: 3,
+            failed: 0,
+            error: None,
+        };
+        let out = finish(
+            rep.clone(),
+            Some(AppError::Auth("signed out".into())),
+            Ok(()),
+            10,
+        );
         assert_eq!(out.flow, Flow::Stop);
         assert_eq!((out.report.added, out.report.failed), (3, 7));
         assert_eq!(out.report.playlist_id.as_deref(), Some("PL1"));
         assert_eq!(out.report.error.as_deref(), Some("signed out"));
         let out = finish(rep, Some(AppError::Cancelled), Ok(()), 10);
-        assert_eq!((out.flow, out.report.failed, out.report.error), (Flow::Cancelled, 0, None));
+        assert_eq!(
+            (out.flow, out.report.failed, out.report.error),
+            (Flow::Cancelled, 0, None)
+        );
     }
 
     #[test]
@@ -592,7 +752,14 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("nakil-csv-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let report = TransferReport {
-            items: vec![ItemReport { kind: PlanKind::Playlist, name: "=cmd|' /C calc'!A0".into(), playlist_id: None, added: 1, failed: 0, error: None }],
+            items: vec![ItemReport {
+                kind: PlanKind::Playlist,
+                name: "=cmd|' /C calc'!A0".into(),
+                playlist_id: None,
+                added: 1,
+                failed: 0,
+                error: None,
+            }],
             cancelled: false,
         };
         let p = dir.join("r.csv");
@@ -600,7 +767,12 @@ mod tests {
         let s = std::fs::read_to_string(&p).unwrap();
         assert!(s.contains("'=cmd"));
         assert!(!s.contains(",=cmd"));
-        let rows = vec![MissingRow { title: "@x".into(), artists: vec!["-A".into()], playlist: "P".into(), reason: "not_found".into() }];
+        let rows = vec![MissingRow {
+            title: "@x".into(),
+            artists: vec!["-A".into()],
+            playlist: "P".into(),
+            reason: "not_found".into(),
+        }];
         let m = dir.join("m.csv");
         save_missing_report(&m, &rows).unwrap();
         let s = std::fs::read_to_string(&m).unwrap();
@@ -612,11 +784,23 @@ mod tests {
     fn report_extensions_are_checked() {
         let dir = std::env::temp_dir().join(format!("nakil-ext-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let report = TransferReport { items: vec![], cancelled: false };
-        assert!(matches!(save_report_csv(&dir.join("r.txt"), &report), Err(AppError::Input(_))));
-        assert!(matches!(save_report_csv(&dir.join("r"), &report), Err(AppError::Input(_))));
+        let report = TransferReport {
+            items: vec![],
+            cancelled: false,
+        };
+        assert!(matches!(
+            save_report_csv(&dir.join("r.txt"), &report),
+            Err(AppError::Input(_))
+        ));
+        assert!(matches!(
+            save_report_csv(&dir.join("r"), &report),
+            Err(AppError::Input(_))
+        ));
         assert!(save_report_csv(&dir.join("r.CSV"), &report).is_ok());
-        assert!(matches!(save_missing_report(&dir.join("m.exe"), &[]), Err(AppError::Input(_))));
+        assert!(matches!(
+            save_missing_report(&dir.join("m.exe"), &[]),
+            Err(AppError::Input(_))
+        ));
         assert!(save_missing_report(&dir.join("m.htm"), &[]).is_ok());
         assert!(!dir.join("r.txt").exists());
         let _ = std::fs::remove_dir_all(dir);
@@ -626,7 +810,12 @@ mod tests {
     fn missing_report_html_escapes_and_links() {
         let dir = std::env::temp_dir().join(format!("nakil-miss-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let rows = vec![MissingRow { title: "<b>Şarkı</b>".into(), artists: vec!["A & B".into()], playlist: "P".into(), reason: "not_found".into() }];
+        let rows = vec![MissingRow {
+            title: "<b>Şarkı</b>".into(),
+            artists: vec!["A & B".into()],
+            playlist: "P".into(),
+            reason: "not_found".into(),
+        }];
         let html = dir.join("m.html");
         save_missing_report(&html, &rows).unwrap();
         let s = std::fs::read_to_string(&html).unwrap();
@@ -635,13 +824,24 @@ mod tests {
         assert!(s.contains("music.youtube.com/search?q="));
         let csvp = dir.join("m.csv");
         save_missing_report(&csvp, &rows).unwrap();
-        assert!(std::fs::read_to_string(&csvp).unwrap().starts_with("title,artists"));
+        assert!(
+            std::fs::read_to_string(&csvp)
+                .unwrap()
+                .starts_with("title,artists")
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn failed_search_is_not_found() {
-        let t = Track { title: "T".into(), artists: vec!["A".into()], album: None, duration_ms: None, isrc: None, uri: None };
+        let t = Track {
+            title: "T".into(),
+            artists: vec!["A".into()],
+            album: None,
+            duration_ms: None,
+            isrc: None,
+            uri: None,
+        };
         let r = search_failed("k", &t);
         assert_eq!(r.key, "k");
         assert_eq!(r.status, MatchStatus::NotFound);

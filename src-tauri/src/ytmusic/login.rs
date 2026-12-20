@@ -49,7 +49,10 @@ const ALLOWED_HOSTS: &[&str] = &[
 
 fn regional_sign_in() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"^accounts\.google\.(com(\.[a-z]{2})?|co\.[a-z]{2}|[a-z]{2})$").expect("valid regex"))
+    RE.get_or_init(|| {
+        Regex::new(r"^accounts\.google\.(com(\.[a-z]{2})?|co\.[a-z]{2}|[a-z]{2})$")
+            .expect("valid regex")
+    })
 }
 
 /// Navigation allow-list for the sign-in window: https on the default port,
@@ -58,12 +61,17 @@ pub(crate) fn allowed_host(url: &url::Url) -> bool {
     if url.scheme() != "https" || url.port().is_some() {
         return false;
     }
-    let Some(host) = url.host_str() else { return false };
+    let Some(host) = url.host_str() else {
+        return false;
+    };
     ALLOWED_HOSTS.contains(&host) || regional_sign_in().is_match(host)
 }
 
 fn hidden_label() -> String {
-    format!("{HIDDEN_PREFIX}-{}", HIDDEN_SEQ.fetch_add(1, Ordering::SeqCst))
+    format!(
+        "{HIDDEN_PREFIX}-{}",
+        HIDDEN_SEQ.fetch_add(1, Ordering::SeqCst)
+    )
 }
 
 fn profile_dir(app: &AppHandle) -> AppResult<std::path::PathBuf> {
@@ -87,10 +95,17 @@ pub fn webview_user_agent() -> String {
 }
 
 fn origin_url() -> AppResult<url::Url> {
-    ORIGIN.parse().map_err(|_| AppError::Input("bad origin url".into()))
+    ORIGIN
+        .parse()
+        .map_err(|_| AppError::Input("bad origin url".into()))
 }
 
-fn build_window(app: &AppHandle, label: &str, visible: bool, start: url::Url) -> AppResult<WebviewWindow> {
+fn build_window(
+    app: &AppHandle,
+    label: &str,
+    visible: bool,
+    start: url::Url,
+) -> AppResult<WebviewWindow> {
     WebviewWindowBuilder::new(app, label, WebviewUrl::External(start))
         .title("YouTube Music")
         .inner_size(980.0, 760.0)
@@ -123,10 +138,13 @@ async fn read_session(win: &WebviewWindow) -> Option<String> {
         .await
         .ok()
         .flatten()?;
-    let cookies: Vec<_> = cookies.into_iter().filter(|c| youtube_domain(c.domain())).collect();
-    let signed_in = cookies
-        .iter()
-        .any(|c| (c.name() == "SAPISID" || c.name() == "__Secure-3PAPISID") && !c.value().is_empty());
+    let cookies: Vec<_> = cookies
+        .into_iter()
+        .filter(|c| youtube_domain(c.domain()))
+        .collect();
+    let signed_in = cookies.iter().any(|c| {
+        (c.name() == "SAPISID" || c.name() == "__Secure-3PAPISID") && !c.value().is_empty()
+    });
     if !signed_in {
         return None;
     }
@@ -142,7 +160,11 @@ async fn read_session(win: &WebviewWindow) -> Option<String> {
 
 fn auth_from(cookie: String) -> BrowserAuth {
     // TODO(authuser): always the first signed-in Google account of the profile.
-    BrowserAuth { cookie, authuser: "0".into(), user_agent: webview_user_agent() }
+    BrowserAuth {
+        cookie,
+        authuser: "0".into(),
+        user_agent: webview_user_agent(),
+    }
 }
 
 /// Wait until no window with `label` is registered any more.
@@ -150,7 +172,9 @@ async fn wait_gone(app: &AppHandle, label: &str) -> AppResult<()> {
     let started = Instant::now();
     while app.get_webview_window(label).is_some() {
         if started.elapsed() > STALE_WAIT {
-            return Err(AppError::Storage("the previous sign-in window did not close".into()));
+            return Err(AppError::Storage(
+                "the previous sign-in window did not close".into(),
+            ));
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
@@ -158,7 +182,10 @@ async fn wait_gone(app: &AppHandle, label: &str) -> AppResult<()> {
 }
 
 /// Open the sign-in window and wait until the user has signed in.
-pub async fn login(app: &AppHandle, http: &reqwest::Client) -> AppResult<(BrowserAuth, YtmAccount)> {
+pub async fn login(
+    app: &AppHandle,
+    http: &reqwest::Client,
+) -> AppResult<(BrowserAuth, YtmAccount)> {
     let seq = LOGIN_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
     if let Some(stale) = app.get_webview_window(LOGIN_LABEL) {
         let _ = stale.destroy();
@@ -169,14 +196,20 @@ pub async fn login(app: &AppHandle, http: &reqwest::Client) -> AppResult<(Browse
     let mut last_check: Option<Instant> = None;
     loop {
         // Closed by the user, or replaced by a newer sign-in: this loop is done.
-        if LOGIN_SEQ.load(Ordering::SeqCst) != seq || app.get_webview_window(LOGIN_LABEL).is_none() {
+        if LOGIN_SEQ.load(Ordering::SeqCst) != seq || app.get_webview_window(LOGIN_LABEL).is_none()
+        {
             return Err(AppError::Cancelled);
         }
         if started.elapsed() > LOGIN_TIMEOUT {
             let _ = win.destroy();
             return Err(AppError::Auth("sign-in timed out".into()));
         }
-        let on_music = win.url().ok().and_then(|u| u.host_str().map(String::from)).as_deref() == Some("music.youtube.com");
+        let on_music = win
+            .url()
+            .ok()
+            .and_then(|u| u.host_str().map(String::from))
+            .as_deref()
+            == Some("music.youtube.com");
         let due = last_check.is_none_or(|t| t.elapsed() >= ACCOUNT_EVERY);
         if on_music
             && due
@@ -227,7 +260,9 @@ pub async fn sign_out(app: &AppHandle) -> AppResult<()> {
     if let Some(w) = app.get_webview_window(LOGIN_LABEL) {
         let _ = w.destroy();
     }
-    let blank = "about:blank".parse().map_err(|_| AppError::Input("bad url".into()))?;
+    let blank = "about:blank"
+        .parse()
+        .map_err(|_| AppError::Input("bad url".into()))?;
     let win = build_window(app, &hidden_label(), false, blank)?;
     tokio::time::sleep(Duration::from_millis(500)).await;
     let w = win.clone();
@@ -235,7 +270,9 @@ pub async fn sign_out(app: &AppHandle) -> AppResult<()> {
     let _ = win.destroy();
     match cleared {
         Ok(Ok(())) => Ok(()),
-        _ => Err(AppError::Storage("could not clear the YouTube Music sign-in data".into())),
+        _ => Err(AppError::Storage(
+            "could not clear the YouTube Music sign-in data".into(),
+        )),
     }
 }
 

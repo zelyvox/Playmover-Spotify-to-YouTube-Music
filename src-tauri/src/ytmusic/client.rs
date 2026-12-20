@@ -4,9 +4,9 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use regex::Regex;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use super::auth::{anonymous_headers, request_headers, BrowserAuth};
+use super::auth::{BrowserAuth, anonymous_headers, request_headers};
 use crate::error::{AppError, AppResult};
 use crate::model::{Privacy, YtmAccount, YtmSong};
 
@@ -52,7 +52,10 @@ pub struct YtmClient {
 }
 
 fn now_secs() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// `1.YYYYMMDD.01.00` for today's UTC date, as the web client sends.
@@ -62,7 +65,11 @@ fn client_version() -> String {
 
 impl YtmClient {
     pub fn new(http: reqwest::Client, auth: Option<BrowserAuth>) -> Self {
-        Self { http, auth, hl: "en".into() }
+        Self {
+            http,
+            auth,
+            hl: "en".into(),
+        }
     }
 
     pub fn has_auth(&self) -> bool {
@@ -75,7 +82,13 @@ impl YtmClient {
 
     /// POST an InnerTube endpoint; `retry` says which failures are sent again.
     /// A 429 that outlasts every retry is `RateLimited`.
-    async fn post(&self, endpoint: &str, mut body: Value, need_auth: bool, retry: Retry) -> AppResult<Value> {
+    async fn post(
+        &self,
+        endpoint: &str,
+        mut body: Value,
+        need_auth: bool,
+        retry: Retry,
+    ) -> AppResult<Value> {
         if need_auth && self.auth.is_none() {
             return Err(AppError::Auth("not signed in to YouTube Music".into()));
         }
@@ -88,7 +101,13 @@ impl YtmClient {
                 Some(a) => request_headers(a, now_secs())?,
                 None => anonymous_headers(),
             };
-            let sent = self.http.post(&url).headers(headers).json(&body).send().await;
+            let sent = self
+                .http
+                .post(&url)
+                .headers(headers)
+                .json(&body)
+                .send()
+                .await;
             match sent {
                 Ok(resp) => {
                     let status = resp.status();
@@ -145,20 +164,37 @@ impl YtmClient {
 
     /// Who is signed in. Errors with `Auth` when the session is not valid.
     pub async fn account(&self) -> AppResult<YtmAccount> {
-        let resp = self.post("account/account_menu", json!({}), true, Retry::Safe).await?;
-        parse_account(&resp).ok_or_else(|| AppError::Auth("YouTube Music did not accept this login (no account in response)".into()))
+        let resp = self
+            .post("account/account_menu", json!({}), true, Retry::Safe)
+            .await?;
+        parse_account(&resp).ok_or_else(|| {
+            AppError::Auth(
+                "YouTube Music did not accept this login (no account in response)".into(),
+            )
+        })
     }
 
-    pub async fn create_playlist(&self, title: &str, description: &str, privacy: Privacy) -> AppResult<String> {
+    pub async fn create_playlist(
+        &self,
+        title: &str,
+        description: &str,
+        privacy: Privacy,
+    ) -> AppResult<String> {
         let title: String = title.replace(['<', '>'], "").chars().take(150).collect();
-        let description: String = description.replace(['<', '>'], "").chars().take(5000).collect();
+        let description: String = description
+            .replace(['<', '>'], "")
+            .chars()
+            .take(5000)
+            .collect();
         let privacy = match privacy {
             Privacy::Private => "PRIVATE",
             Privacy::Unlisted => "UNLISTED",
             Privacy::Public => "PUBLIC",
         };
         let body = json!({ "title": title, "description": description, "privacyStatus": privacy });
-        let resp = self.post("playlist/create", body, true, Retry::CreateOnce).await?;
+        let resp = self
+            .post("playlist/create", body, true, Retry::CreateOnce)
+            .await?;
         match resp.get("playlistId").and_then(Value::as_str) {
             Some(id) => Ok(id.to_string()),
             None if is_gated(&resp) => Err(AppError::Auth(
@@ -175,35 +211,68 @@ impl YtmClient {
             .iter()
             .map(|v| json!({ "action": "ACTION_ADD_VIDEO", "addedVideoId": v, "dedupeOption": "DEDUPE_OPTION_SKIP" }))
             .collect();
-        let resp = self.post("browse/edit_playlist", json!({ "playlistId": pid, "actions": actions }), true, Retry::Safe).await?;
+        let resp = self
+            .post(
+                "browse/edit_playlist",
+                json!({ "playlistId": pid, "actions": actions }),
+                true,
+                Retry::Safe,
+            )
+            .await?;
         let status = resp.get("status").and_then(Value::as_str).unwrap_or("");
         if status.contains("SUCCEEDED") {
             Ok(())
         } else if is_gated(&resp) {
             Err(AppError::Auth("YouTube Music asked for an extra confirmation. Open music.youtube.com once, then retry.".into()))
         } else {
-            Err(AppError::Rejected(format!("adding to playlist failed ({})", if status.is_empty() { "no status" } else { status })))
+            Err(AppError::Rejected(format!(
+                "adding to playlist failed ({})",
+                if status.is_empty() {
+                    "no status"
+                } else {
+                    status
+                }
+            )))
         }
     }
 
     pub async fn like(&self, video_id: &str) -> AppResult<()> {
-        self.post("like/like", json!({ "target": { "videoId": video_id } }), true, Retry::Safe).await.map(|_| ())
+        self.post(
+            "like/like",
+            json!({ "target": { "videoId": video_id } }),
+            true,
+            Retry::Safe,
+        )
+        .await
+        .map(|_| ())
     }
 }
 
 /// HTTP 200 "the action was not performed, confirm first" reply.
 fn is_gated(v: &Value) -> bool {
-    v.pointer("/actions/0/showEngagementPanelEndpoint").is_some()
+    v.pointer("/actions/0/showEngagementPanelEndpoint")
+        .is_some()
 }
 
 fn text_runs(v: &Value) -> Vec<&Value> {
-    v.get("runs").and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default()
+    v.get("runs")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().collect())
+        .unwrap_or_default()
 }
 
 fn parse_account(v: &Value) -> Option<YtmAccount> {
-    let header = v.pointer("/actions/0/openPopupAction/popup/multiPageMenuRenderer/header/activeAccountHeaderRenderer")?;
-    let name = header.pointer("/accountName/runs/0/text").and_then(Value::as_str).map(String::from);
-    let handle = header.pointer("/channelHandle/runs/0/text").and_then(Value::as_str).map(String::from);
+    let header = v.pointer(
+        "/actions/0/openPopupAction/popup/multiPageMenuRenderer/header/activeAccountHeaderRenderer",
+    )?;
+    let name = header
+        .pointer("/accountName/runs/0/text")
+        .and_then(Value::as_str)
+        .map(String::from);
+    let handle = header
+        .pointer("/channelHandle/runs/0/text")
+        .and_then(Value::as_str)
+        .map(String::from);
     if name.is_none() && handle.is_none() {
         return None;
     }
@@ -213,15 +282,24 @@ fn parse_account(v: &Value) -> Option<YtmAccount> {
 /// Walk every music shelf in a filtered search response.
 pub fn parse_search(v: &Value) -> Vec<YtmSong> {
     let mut out = Vec::new();
-    let Some(tabs) = v.pointer("/contents/tabbedSearchResultsRenderer/tabs").and_then(Value::as_array) else {
+    let Some(tabs) = v
+        .pointer("/contents/tabbedSearchResultsRenderer/tabs")
+        .and_then(Value::as_array)
+    else {
         return out;
     };
     for tab in tabs {
-        let Some(sections) = tab.pointer("/tabRenderer/content/sectionListRenderer/contents").and_then(Value::as_array) else {
+        let Some(sections) = tab
+            .pointer("/tabRenderer/content/sectionListRenderer/contents")
+            .and_then(Value::as_array)
+        else {
             continue;
         };
         for section in sections {
-            let Some(items) = section.pointer("/musicShelfRenderer/contents").and_then(Value::as_array) else {
+            let Some(items) = section
+                .pointer("/musicShelfRenderer/contents")
+                .and_then(Value::as_array)
+            else {
                 continue;
             };
             for item in items {
@@ -254,7 +332,10 @@ fn parse_duration_ms(s: &str) -> Option<u64> {
 
 /// One `musicResponsiveListItemRenderer` → song, or None if it is not playable.
 pub fn parse_song(r: &Value) -> Option<YtmSong> {
-    if r.get("musicItemRendererDisplayPolicy").and_then(Value::as_str) == Some("MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT") {
+    if r.get("musicItemRendererDisplayPolicy")
+        .and_then(Value::as_str)
+        == Some("MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT")
+    {
         return None;
     }
     let video_id = r
@@ -262,8 +343,15 @@ pub fn parse_song(r: &Value) -> Option<YtmSong> {
         .or_else(|| r.pointer("/playlistItemData/videoId"))
         .and_then(Value::as_str)?
         .to_string();
-    let col = |i: usize| r.pointer(&format!("/flexColumns/{i}/musicResponsiveListItemFlexColumnRenderer/text"));
-    let title = col(0).and_then(|t| t.pointer("/runs/0/text")).and_then(Value::as_str)?.to_string();
+    let col = |i: usize| {
+        r.pointer(&format!(
+            "/flexColumns/{i}/musicResponsiveListItemFlexColumnRenderer/text"
+        ))
+    };
+    let title = col(0)
+        .and_then(|t| t.pointer("/runs/0/text"))
+        .and_then(Value::as_str)?
+        .to_string();
 
     let mut runs: Vec<&Value> = col(1).map(text_runs).unwrap_or_default();
     if let Some(extra) = col(2) {
@@ -281,14 +369,20 @@ pub fn parse_song(r: &Value) -> Option<YtmSong> {
         if i % 2 == 1 {
             continue;
         }
-        let Some(text) = run.get("text").and_then(Value::as_str) else { continue };
+        let Some(text) = run.get("text").and_then(Value::as_str) else {
+            continue;
+        };
         let text = text.trim();
         if text.is_empty() {
             continue;
         }
-        let browse_id = run.pointer("/navigationEndpoint/browseEndpoint/browseId").and_then(Value::as_str);
+        let browse_id = run
+            .pointer("/navigationEndpoint/browseEndpoint/browseId")
+            .and_then(Value::as_str);
         match browse_id {
-            Some(id) if id.starts_with("MPRE") || id.contains("release_detail") => album = Some(text.to_string()),
+            Some(id) if id.starts_with("MPRE") || id.contains("release_detail") => {
+                album = Some(text.to_string())
+            }
             Some(_) => artists.push(text.to_string()),
             None => {
                 if duration_re().is_match(text) {
@@ -297,7 +391,10 @@ pub fn parse_song(r: &Value) -> Option<YtmSong> {
                     // result-type label
                 } else if text.chars().all(|c| c.is_ascii_digit()) && text.len() == 4 {
                     // year
-                } else if text.ends_with("views") || text.ends_with("plays") || text.ends_with("görüntüleme") {
+                } else if text.ends_with("views")
+                    || text.ends_with("plays")
+                    || text.ends_with("görüntüleme")
+                {
                     // counters
                 } else {
                     artists.push(text.to_string());
@@ -305,7 +402,13 @@ pub fn parse_song(r: &Value) -> Option<YtmSong> {
             }
         }
     }
-    Some(YtmSong { video_id, title, artists, album, duration_ms })
+    Some(YtmSong {
+        video_id,
+        title,
+        artists,
+        album,
+        duration_ms,
+    })
 }
 
 #[cfg(test)]
@@ -338,7 +441,13 @@ mod tests {
         let r = response(vec![item(
             "abc123",
             "Gülümse",
-            vec![link("Sezen Aksu", "UC1"), run(" • "), link("Gülümse", "MPREb_x"), run(" • "), run("4:05")],
+            vec![
+                link("Sezen Aksu", "UC1"),
+                run(" • "),
+                link("Gülümse", "MPREb_x"),
+                run(" • "),
+                run("4:05"),
+            ],
         )]);
         let s = parse_search(&r);
         assert_eq!(s.len(), 1);
@@ -353,7 +462,15 @@ mod tests {
         let r = response(vec![item(
             "v1",
             "Song A",
-            vec![run("Song"), run(" • "), link("A", "UC1"), run(" & "), link("B", "UC2"), run(" • "), run("1:02:03")],
+            vec![
+                run("Song"),
+                run(" • "),
+                link("A", "UC1"),
+                run(" & "),
+                link("B", "UC2"),
+                run(" • "),
+                run("1:02:03"),
+            ],
         )]);
         let s = parse_search(&r);
         assert_eq!(s[0].artists, vec!["A", "B"]);
@@ -363,7 +480,8 @@ mod tests {
     #[test]
     fn greyed_out_is_dropped_and_empty_is_empty() {
         let mut it = item("v", "t", vec![]);
-        it["musicResponsiveListItemRenderer"]["musicItemRendererDisplayPolicy"] = json!("MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT");
+        it["musicResponsiveListItemRenderer"]["musicItemRendererDisplayPolicy"] =
+            json!("MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT");
         assert!(parse_search(&response(vec![it])).is_empty());
         assert!(parse_search(&json!({})).is_empty());
     }
@@ -380,7 +498,9 @@ mod tests {
 
     #[test]
     fn gated_reply() {
-        assert!(is_gated(&json!({ "actions": [ { "showEngagementPanelEndpoint": {} } ] })));
+        assert!(is_gated(
+            &json!({ "actions": [ { "showEngagementPanelEndpoint": {} } ] })
+        ));
         assert!(!is_gated(&json!({ "playlistId": "x" })));
     }
 
@@ -394,7 +514,10 @@ mod tests {
             assert!(!Retry::CreateOnce.on_status(s), "{s}");
         }
         for s in [400, 404, 409] {
-            assert!(!Retry::Safe.on_status(s) && !Retry::CreateOnce.on_status(s), "{s}");
+            assert!(
+                !Retry::Safe.on_status(s) && !Retry::CreateOnce.on_status(s),
+                "{s}"
+            );
         }
     }
 
@@ -403,20 +526,39 @@ mod tests {
     #[tokio::test]
     async fn retry_policy_by_error() {
         // Bind then drop to get a port nobody listens on. (Windows takes ~2 s to refuse.)
-        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let patient = reqwest::Client::builder().timeout(Duration::from_secs(15)).build().unwrap();
-        let refused = patient.post(format!("http://127.0.0.1:{port}/")).send().await.unwrap_err();
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let patient = reqwest::Client::builder()
+            .timeout(Duration::from_secs(15))
+            .build()
+            .unwrap();
+        let refused = patient
+            .post(format!("http://127.0.0.1:{port}/"))
+            .send()
+            .await
+            .unwrap_err();
         assert!(refused.is_connect(), "{refused:?}");
         assert!(Retry::CreateOnce.on_error(&refused) && Retry::Safe.on_error(&refused));
 
         let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = silent.local_addr().unwrap();
-        let http = reqwest::Client::builder().timeout(Duration::from_millis(300)).build().unwrap();
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_millis(300))
+            .build()
+            .unwrap();
         let hold = tokio::spawn(async move {
             let (_sock, _) = silent.accept().await.unwrap();
             tokio::time::sleep(Duration::from_secs(5)).await;
         });
-        let timed_out = http.post(format!("http://{addr}/")).body("x").send().await.unwrap_err();
+        let timed_out = http
+            .post(format!("http://{addr}/"))
+            .body("x")
+            .send()
+            .await
+            .unwrap_err();
         assert!(timed_out.is_timeout() && !timed_out.is_connect());
         assert!(!Retry::CreateOnce.on_error(&timed_out));
         assert!(Retry::Safe.on_error(&timed_out));
@@ -431,6 +573,9 @@ mod tests {
         let s = c.search_songs("Sezen Aksu Gülümse").await.unwrap();
         println!("{s:#?}");
         assert!(!s.is_empty());
-        assert!(s.iter().any(|x| x.artists.iter().any(|a| a.contains("Sezen"))));
+        assert!(
+            s.iter()
+                .any(|x| x.artists.iter().any(|a| a.contains("Sezen")))
+        );
     }
 }

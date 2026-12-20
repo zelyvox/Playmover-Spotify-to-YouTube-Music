@@ -8,7 +8,7 @@ use std::path::Path;
 use chrono::NaiveDateTime;
 use serde_json::Value;
 
-use super::report::{build_report, Play};
+use super::report::{Play, build_report};
 use crate::error::{AppError, AppResult};
 use crate::model::{ExportData, Library, Playlist, Track};
 
@@ -169,7 +169,11 @@ pub fn load_export(path: &Path) -> AppResult<ExportData> {
         }
     }
 
-    let plays = if extended_plays.is_empty() { account_plays } else { extended_plays };
+    let plays = if extended_plays.is_empty() {
+        account_plays
+    } else {
+        extended_plays
+    };
     let report = build_report(&plays);
 
     if library.liked.is_empty() && library.playlists.is_empty() && report.is_none() {
@@ -181,11 +185,17 @@ pub fn load_export(path: &Path) -> AppResult<ExportData> {
 }
 
 fn s(v: &Value, key: &str) -> Option<String> {
-    v.get(key).and_then(Value::as_str).map(str::trim).filter(|x| !x.is_empty()).map(String::from)
+    v.get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|x| !x.is_empty())
+        .map(String::from)
 }
 
 fn parse_library(root: &Value, lib: &mut Library) {
-    let Some(items) = root.get("tracks").and_then(Value::as_array) else { return };
+    let Some(items) = root.get("tracks").and_then(Value::as_array) else {
+        return;
+    };
     for it in items {
         match (s(it, "track"), s(it, "artist")) {
             (Some(title), Some(artist)) => lib.liked.push(Track {
@@ -234,7 +244,11 @@ impl PlaylistIds {
         let n = self.seen.entry(base.clone()).or_insert(0);
         loop {
             *n += 1;
-            let id = if *n == 1 { base.clone() } else { format!("{base}-{n}") };
+            let id = if *n == 1 {
+                base.clone()
+            } else {
+                format!("{base}-{n}")
+            };
             // Guard against a name whose slug already looks like "x-2".
             if self.used.insert(id.clone()) {
                 return id;
@@ -244,7 +258,9 @@ impl PlaylistIds {
 }
 
 fn parse_playlists(root: &Value, lib: &mut Library, ids: &mut PlaylistIds) {
-    let Some(lists) = root.get("playlists").and_then(Value::as_array) else { return };
+    let Some(lists) = root.get("playlists").and_then(Value::as_array) else {
+        return;
+    };
     for pl in lists {
         let name = s(pl, "name").unwrap_or_else(|| "Untitled".into());
         let mut tracks = Vec::new();
@@ -278,21 +294,36 @@ fn parse_playlists(root: &Value, lib: &mut Library, ids: &mut PlaylistIds) {
 fn parse_account_history(root: &Value, out: &mut Vec<Play>) {
     let Some(rows) = root.as_array() else { return };
     for r in rows {
-        let (Some(artist), Some(title), Some(end)) = (s(r, "artistName"), s(r, "trackName"), s(r, "endTime")) else {
+        let (Some(artist), Some(title), Some(end)) =
+            (s(r, "artistName"), s(r, "trackName"), s(r, "endTime"))
+        else {
             continue;
         };
-        let Ok(end) = NaiveDateTime::parse_from_str(&end, "%Y-%m-%d %H:%M") else { continue };
+        let Ok(end) = NaiveDateTime::parse_from_str(&end, "%Y-%m-%d %H:%M") else {
+            continue;
+        };
         let ms = r.get("msPlayed").and_then(Value::as_u64).unwrap_or(0);
-        out.push(Play { title, artist, album: None, uri: None, end, ms });
+        out.push(Play {
+            title,
+            artist,
+            album: None,
+            uri: None,
+            end,
+            ms,
+        });
     }
 }
 
 fn parse_extended_history(root: &Value, out: &mut Vec<Play>) {
     let Some(rows) = root.as_array() else { return };
     for r in rows {
-        let (Some(title), Some(ts)) = (s(r, "master_metadata_track_name"), s(r, "ts")) else { continue };
+        let (Some(title), Some(ts)) = (s(r, "master_metadata_track_name"), s(r, "ts")) else {
+            continue;
+        };
         let artist = s(r, "master_metadata_album_artist_name").unwrap_or_default();
-        let Ok(end) = NaiveDateTime::parse_from_str(&ts, "%Y-%m-%dT%H:%M:%SZ") else { continue };
+        let Ok(end) = NaiveDateTime::parse_from_str(&ts, "%Y-%m-%dT%H:%M:%SZ") else {
+            continue;
+        };
         let ms = r.get("ms_played").and_then(Value::as_u64).unwrap_or(0);
         out.push(Play {
             title,
@@ -315,7 +346,8 @@ mod tests {
         {"track":{"trackName":"S1","artistName":"B","albumName":"X","trackUri":"spotify:track:2"},"episode":null,"audiobook":null,"localTrack":null,"addedDate":"2024-01-01"},
         {"track":null,"episode":{"name":"pod"},"addedDate":"2024-01-01"},
         {"track":{"trackName":"S2"}}]}]}"#;
-    const HIST: &str = r#"[{"endTime":"2024-01-31 22:15","artistName":"A","trackName":"T1","msPlayed":200000}]"#;
+    const HIST: &str =
+        r#"[{"endTime":"2024-01-31 22:15","artistName":"A","trackName":"T1","msPlayed":200000}]"#;
     const EXT: &str = r#"[{"ts":"2024-01-31T22:15:03Z","ms_played":100000,"master_metadata_track_name":"T1","master_metadata_album_artist_name":"A","master_metadata_album_album_name":"Al","spotify_track_uri":"spotify:track:1"},
         {"ts":"2024-02-01T10:00:00Z","ms_played":5000,"master_metadata_track_name":null,"episode_name":"pod"}]"#;
 
@@ -337,7 +369,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let top = dir.join("Spotify Account Data");
         std::fs::create_dir_all(&top).unwrap();
-        for (n, c) in [("YourLibrary.json", LIB), ("Playlist1.json", PL), ("StreamingHistory_music_0.json", HIST)] {
+        for (n, c) in [
+            ("YourLibrary.json", LIB),
+            ("Playlist1.json", PL),
+            ("StreamingHistory_music_0.json", HIST),
+        ] {
             std::fs::write(top.join(n), c).unwrap();
         }
         std::fs::write(top.join("StreamingHistory_podcast_0.json"), "[]").unwrap();
@@ -351,7 +387,10 @@ mod tests {
             for (n, c) in [
                 ("Spotify Account Data/YourLibrary.json", LIB),
                 ("Spotify Account Data/Playlist1.json", PL),
-                ("Spotify Account Data/Streaming_History_Audio_2024.json", EXT),
+                (
+                    "Spotify Account Data/Streaming_History_Audio_2024.json",
+                    EXT,
+                ),
                 ("Spotify Account Data/StreamingHistory_music_0.json", HIST),
             ] {
                 w.start_file(n, opts).unwrap();
@@ -393,7 +432,10 @@ mod tests {
             ]
         );
         // Removing an unrelated playlist does not move the others.
-        let v2: Value = serde_json::from_str(r#"{"playlists":[{"name":"Yolculuk Şarkıları"},{"name":"Yolculuk Şarkıları"}]}"#).unwrap();
+        let v2: Value = serde_json::from_str(
+            r#"{"playlists":[{"name":"Yolculuk Şarkıları"},{"name":"Yolculuk Şarkıları"}]}"#,
+        )
+        .unwrap();
         let mut lib2 = Library::default();
         parse_playlists(&v2, &mut lib2, &mut PlaylistIds::default());
         assert_eq!(lib2.playlists[1].id, "yolculuk-şarkıları-2");
@@ -433,7 +475,8 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn walker_skips_junctions() {
-        let dir = std::env::temp_dir().join(format!("nakil-export-junction-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("nakil-export-junction-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let target = dir.join("target");
         let root = dir.join("root");

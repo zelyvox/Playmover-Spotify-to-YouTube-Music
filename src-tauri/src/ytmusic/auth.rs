@@ -38,7 +38,9 @@ impl BrowserAuth {
     pub fn sapisid(&self) -> Option<String> {
         let mut secure = None;
         for part in self.cookie.split(';') {
-            let Some((k, v)) = part.trim().split_once('=') else { continue };
+            let Some((k, v)) = part.trim().split_once('=') else {
+                continue;
+            };
             match k.trim() {
                 "SAPISID" if !v.is_empty() => return Some(v.trim().to_string()),
                 "__Secure-3PAPISID" if !v.is_empty() => secure = Some(v.trim().to_string()),
@@ -79,8 +81,14 @@ pub fn parse_raw_headers(raw: &str) -> AppResult<BrowserAuth> {
         .ok_or_else(|| AppError::Input("No Cookie header found. Copy the request headers of a music.youtube.com request (filter: browse).".into()))?;
     let auth = BrowserAuth {
         cookie: cookie.trim().to_string(),
-        authuser: authuser.map(|a| a.trim().to_string()).filter(|a| !a.is_empty()).unwrap_or_else(|| "0".into()),
-        user_agent: ua.map(|u| u.trim().to_string()).filter(|u| !u.is_empty()).unwrap_or_else(|| DEFAULT_UA.into()),
+        authuser: authuser
+            .map(|a| a.trim().to_string())
+            .filter(|a| !a.is_empty())
+            .unwrap_or_else(|| "0".into()),
+        user_agent: ua
+            .map(|u| u.trim().to_string())
+            .filter(|u| !u.is_empty())
+            .unwrap_or_else(|| DEFAULT_UA.into()),
     };
     if auth.sapisid().is_none() {
         return Err(AppError::Input(
@@ -92,11 +100,12 @@ pub fn parse_raw_headers(raw: &str) -> AppResult<BrowserAuth> {
 
 /// "name: value" lines, or alternating "name" / "value" lines (Chrome).
 fn parse_lines(raw: &str) -> Vec<(String, String)> {
-    let lines: Vec<&str> = raw.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-    let colon_lines = lines
-        .iter()
-        .filter(|l| is_header_line(l))
-        .count();
+    let lines: Vec<&str> = raw
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    let colon_lines = lines.iter().filter(|l| is_header_line(l)).count();
     let mut out = Vec::new();
     if colon_lines * 2 >= lines.len() {
         for l in lines {
@@ -112,7 +121,10 @@ fn parse_lines(raw: &str) -> Vec<(String, String)> {
     } else {
         let mut it = lines.into_iter();
         while let (Some(k), Some(v)) = (it.next(), it.next()) {
-            out.push((k.trim_end_matches(':').trim().to_string(), v.trim().to_string()));
+            out.push((
+                k.trim_end_matches(':').trim().to_string(),
+                v.trim().to_string(),
+            ));
         }
     }
     out
@@ -121,14 +133,22 @@ fn parse_lines(raw: &str) -> Vec<(String, String)> {
 fn is_header_line(l: &str) -> bool {
     let l = l.strip_prefix(':').unwrap_or(l);
     match l.split_once(':') {
-        Some((k, _)) => !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'),
+        Some((k, _)) => {
+            !k.is_empty()
+                && k.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        }
         None => false,
     }
 }
 
 /// `curl 'url' -H 'name: value' -b 'cookie' ...` (bash or cmd quoting).
 fn parse_curl(raw: &str) -> Vec<(String, String)> {
-    let joined = raw.replace("\\\r\n", " ").replace("\\\n", " ").replace("^\r\n", " ").replace("^\n", " ");
+    let joined = raw
+        .replace("\\\r\n", " ")
+        .replace("\\\n", " ")
+        .replace("^\r\n", " ")
+        .replace("^\n", " ");
     let tokens = shell_words(&joined);
     let mut out = Vec::new();
     let mut i = 0;
@@ -151,7 +171,11 @@ fn parse_curl(raw: &str) -> Vec<(String, String)> {
 
 /// Minimal shell-like splitter: single quotes, double quotes, cmd's ^" escapes.
 fn shell_words(s: &str) -> Vec<String> {
-    let s = s.replace("^\"", "\"").replace("^^", "^").replace("^%", "%").replace("^&", "&");
+    let s = s
+        .replace("^\"", "\"")
+        .replace("^^", "^")
+        .replace("^%", "%")
+        .replace("^&", "&");
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut in_word = false;
@@ -195,10 +219,13 @@ fn shell_words(s: &str) -> Vec<String> {
 
 /// Headers for one authenticated InnerTube request.
 pub fn request_headers(auth: &BrowserAuth, now_secs: u64) -> AppResult<HeaderMap> {
-    let sapisid = auth.sapisid().ok_or_else(|| AppError::Auth("stored YouTube Music login has no SAPISID".into()))?;
+    let sapisid = auth
+        .sapisid()
+        .ok_or_else(|| AppError::Auth("stored YouTube Music login has no SAPISID".into()))?;
     let mut h = HeaderMap::new();
     let mut put = |k: &'static str, v: &str| -> AppResult<()> {
-        let v = HeaderValue::from_str(v).map_err(|_| AppError::Auth(format!("invalid characters in header '{k}'")))?;
+        let v = HeaderValue::from_str(v)
+            .map_err(|_| AppError::Auth(format!("invalid characters in header '{k}'")))?;
         h.insert(HeaderName::from_static(k), v);
         Ok(())
     };
@@ -227,7 +254,8 @@ pub fn anonymous_headers() -> HeaderMap {
 mod tests {
     use super::*;
 
-    const COOKIE: &str = "VISITOR_INFO1_LIVE=abc; SAPISID=sap/123; __Secure-3PAPISID=sec/456; SID=x";
+    const COOKIE: &str =
+        "VISITOR_INFO1_LIVE=abc; SAPISID=sap/123; __Secure-3PAPISID=sec/456; SID=x";
 
     #[test]
     fn hash_format() {
@@ -242,7 +270,9 @@ mod tests {
 
     #[test]
     fn firefox_raw() {
-        let raw = format!("POST /youtubei/v1/browse HTTP/2\nHost: music.youtube.com\nUser-Agent: UA-test\nX-Goog-AuthUser: 1\nCookie: {COOKIE}\n");
+        let raw = format!(
+            "POST /youtubei/v1/browse HTTP/2\nHost: music.youtube.com\nUser-Agent: UA-test\nX-Goog-AuthUser: 1\nCookie: {COOKIE}\n"
+        );
         let a = parse_raw_headers(&raw).unwrap();
         assert_eq!(a.cookie, COOKIE);
         assert_eq!(a.authuser, "1");
@@ -252,7 +282,9 @@ mod tests {
 
     #[test]
     fn chrome_h2_pseudo_and_lowercase() {
-        let raw = format!(":authority: music.youtube.com\n:method: POST\ncookie: {COOKIE}\nuser-agent: UA\n");
+        let raw = format!(
+            ":authority: music.youtube.com\n:method: POST\ncookie: {COOKIE}\nuser-agent: UA\n"
+        );
         let a = parse_raw_headers(&raw).unwrap();
         assert_eq!(a.authuser, "0");
         assert_eq!(a.user_agent, "UA");
@@ -268,7 +300,9 @@ mod tests {
 
     #[test]
     fn curl_bash() {
-        let raw = format!("curl 'https://music.youtube.com/youtubei/v1/browse' \\\n  -H 'x-goog-authuser: 0' \\\n  -b '{COOKIE}' \\\n  -H 'user-agent: UA'");
+        let raw = format!(
+            "curl 'https://music.youtube.com/youtubei/v1/browse' \\\n  -H 'x-goog-authuser: 0' \\\n  -b '{COOKIE}' \\\n  -H 'user-agent: UA'"
+        );
         let a = parse_raw_headers(&raw).unwrap();
         assert_eq!(a.cookie, COOKIE);
         assert_eq!(a.user_agent, "UA");
@@ -277,7 +311,10 @@ mod tests {
     #[test]
     fn falls_back_to_secure_cookie() {
         let raw = "Cookie: a=1; __Secure-3PAPISID=sec/456\n";
-        assert_eq!(parse_raw_headers(raw).unwrap().sapisid().as_deref(), Some("sec/456"));
+        assert_eq!(
+            parse_raw_headers(raw).unwrap().sapisid().as_deref(),
+            Some("sec/456")
+        );
     }
 
     #[test]
@@ -302,7 +339,12 @@ mod tests {
     fn headers_built() {
         let a = parse_raw_headers(&format!("Cookie: {COOKIE}\n")).unwrap();
         let h = request_headers(&a, 1_700_000_000).unwrap();
-        assert!(h["authorization"].to_str().unwrap().starts_with("SAPISIDHASH 1700000000_"));
+        assert!(
+            h["authorization"]
+                .to_str()
+                .unwrap()
+                .starts_with("SAPISIDHASH 1700000000_")
+        );
         assert_eq!(h["x-origin"], ORIGIN);
     }
 }

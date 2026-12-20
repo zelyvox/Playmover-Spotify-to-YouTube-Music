@@ -21,7 +21,9 @@ pub fn get(key: &str) -> AppResult<Option<String>> {
     match entry(key)?.get_password() {
         Ok(v) => Ok(Some(v)),
         Err(keyring::Error::NoEntry) => Ok(None),
-        Err(_) => Err(AppError::Storage(format!("could not read stored credential '{key}'"))),
+        Err(_) => Err(AppError::Storage(format!(
+            "could not read stored credential '{key}'"
+        ))),
     }
 }
 
@@ -40,7 +42,9 @@ fn delete_existing(key: &str) -> AppResult<bool> {
     match entry(key)?.delete_credential() {
         Ok(()) => Ok(true),
         Err(keyring::Error::NoEntry) => Ok(false),
-        Err(_) => Err(AppError::Storage(format!("could not delete credential '{key}'"))),
+        Err(_) => Err(AppError::Storage(format!(
+            "could not delete credential '{key}'"
+        ))),
     }
 }
 
@@ -84,12 +88,16 @@ fn join_chunks(parts: &[Option<String>]) -> Option<String> {
 }
 
 fn stored_count(key: &str) -> AppResult<Option<usize>> {
-    Ok(get(&count_key(key))?.and_then(|s| s.trim().parse::<usize>().ok()).filter(|n| *n <= MAX_CHUNKS))
+    Ok(get(&count_key(key))?
+        .and_then(|s| s.trim().parse::<usize>().ok())
+        .filter(|n| *n <= MAX_CHUNKS))
 }
 
 /// Read a chunked value. None if it was never stored or any chunk is missing.
 pub fn get_large(key: &str) -> AppResult<Option<String>> {
-    let Some(n) = stored_count(key)? else { return Ok(None) };
+    let Some(n) = stored_count(key)? else {
+        return Ok(None);
+    };
     let mut parts = Vec::with_capacity(n);
     for i in 0..n {
         parts.push(get(&chunk_key(key, i))?);
@@ -129,7 +137,10 @@ mod tests {
     fn realistic() -> String {
         let mut cookie = String::new();
         for i in 0..40 {
-            cookie.push_str(&format!("__Secure-COOKIE{i:02}=AKEyXzW{}; ", "x9Q-_".repeat(12)));
+            cookie.push_str(&format!(
+                "__Secure-COOKIE{i:02}=AKEyXzW{}; ",
+                "x9Q-_".repeat(12)
+            ));
         }
         let v = serde_json::json!({ "cookie": cookie, "authuser": "0", "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/131.0" });
         v.to_string()
@@ -138,10 +149,18 @@ mod tests {
     #[test]
     fn chunk_split_join_roundtrip() {
         let v = realistic();
-        assert!(v.len() > 2800, "test value should be ~3 KB, got {}", v.len());
+        assert!(
+            v.len() > 2800,
+            "test value should be ~3 KB, got {}",
+            v.len()
+        );
         let parts = split_chunks(&v);
         assert_eq!(parts.len(), v.len().div_ceil(CHUNK_UNITS));
-        assert!(parts.iter().all(|p| p.encode_utf16().count() <= CHUNK_UNITS && p.chars().count() <= 1000));
+        assert!(
+            parts
+                .iter()
+                .all(|p| p.encode_utf16().count() <= CHUNK_UNITS && p.chars().count() <= 1000)
+        );
         assert!(parts.iter().all(|p| p.encode_utf16().count() * 2 <= 2560));
         let opt: Vec<Option<String>> = parts.iter().cloned().map(Some).collect();
         assert_eq!(join_chunks(&opt).as_deref(), Some(v.as_str()));
@@ -159,7 +178,11 @@ mod tests {
         // Non-ASCII and surrogate pairs stay whole and within the unit budget.
         let s = "şğü🎵".repeat(400);
         let parts = split_chunks(&s);
-        assert!(parts.iter().all(|p| p.encode_utf16().count() <= CHUNK_UNITS));
+        assert!(
+            parts
+                .iter()
+                .all(|p| p.encode_utf16().count() <= CHUNK_UNITS)
+        );
         assert_eq!(parts.concat(), s);
     }
 

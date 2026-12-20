@@ -16,7 +16,10 @@ const MAX_REDIRECTS: usize = 5;
 /// A redirect stays on https://open.spotify.com, at most `MAX_REDIRECTS` hops.
 /// `previous` = URLs already requested (the original plus earlier hops), as reqwest counts.
 fn redirect_ok(url: &url::Url, previous: usize) -> bool {
-    previous <= MAX_REDIRECTS && url.scheme() == "https" && url.host_str() == Some(HOST) && url.port().is_none()
+    previous <= MAX_REDIRECTS
+        && url.scheme() == "https"
+        && url.host_str() == Some(HOST)
+        && url.port().is_none()
 }
 
 /// Separate, unauthenticated client for public pages: no cookie store, no
@@ -45,16 +48,25 @@ fn valid_id(id: &str) -> bool {
 }
 
 pub fn parse_playlist_id(url: &str) -> AppResult<String> {
-    let bad = || AppError::Input("this is not a Spotify playlist link (expected open.spotify.com/playlist/... or spotify:playlist:...)".into());
+    let bad = || {
+        AppError::Input("this is not a Spotify playlist link (expected open.spotify.com/playlist/... or spotify:playlist:...)".into())
+    };
     let url = url.trim();
     if let Some(rest) = url.strip_prefix("spotify:playlist:") {
-        return if valid_id(rest) { Ok(rest.to_string()) } else { Err(bad()) };
+        return if valid_id(rest) {
+            Ok(rest.to_string())
+        } else {
+            Err(bad())
+        };
     }
     let parsed = url::Url::parse(url).map_err(|_| bad())?;
     if !matches!(parsed.host_str(), Some("open.spotify.com")) {
         return Err(bad());
     }
-    let segs: Vec<&str> = parsed.path_segments().map(|s| s.collect()).unwrap_or_default();
+    let segs: Vec<&str> = parsed
+        .path_segments()
+        .map(|s| s.collect())
+        .unwrap_or_default();
     let pos = segs.iter().position(|s| *s == "playlist").ok_or_else(bad)?;
     match segs.get(pos + 1) {
         Some(id) if valid_id(id) => Ok((*id).to_string()),
@@ -97,14 +109,25 @@ struct Parsed {
 }
 
 fn parse_embed(html: &str) -> AppResult<Parsed> {
-    let json = extract_next_data(html)
-        .ok_or_else(|| AppError::Parse("could not find playlist data in the Spotify page".into()))?;
+    let json = extract_next_data(html).ok_or_else(|| {
+        AppError::Parse("could not find playlist data in the Spotify page".into())
+    })?;
     let v: Value = serde_json::from_str(json)?;
     let entity = v
         .pointer("/props/pageProps/state/data/entity")
-        .ok_or_else(|| AppError::Parse("Spotify page layout changed (no playlist entity)".into()))?;
-    let name = entity.get("name").and_then(Value::as_str).unwrap_or("Spotify playlist").to_string();
-    let owner = entity.get("subtitle").and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from);
+        .ok_or_else(|| {
+            AppError::Parse("Spotify page layout changed (no playlist entity)".into())
+        })?;
+    let name = entity
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or("Spotify playlist")
+        .to_string();
+    let owner = entity
+        .get("subtitle")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(String::from);
     let list = entity
         .get("trackList")
         .and_then(Value::as_array)
@@ -135,7 +158,11 @@ fn parse_embed(html: &str) -> AppResult<Parsed> {
             })
         })
         .collect();
-    Ok(Parsed { name, owner, tracks })
+    Ok(Parsed {
+        name,
+        owner,
+        tracks,
+    })
 }
 
 async fn fetch(url: &str) -> AppResult<String> {
@@ -147,10 +174,15 @@ async fn fetch(url: &str) -> AppResult<String> {
         .await?;
     let status = resp.status();
     if status.as_u16() == 404 {
-        return Err(AppError::Input("playlist not found, or it is private".into()));
+        return Err(AppError::Input(
+            "playlist not found, or it is private".into(),
+        ));
     }
     if !status.is_success() {
-        return Err(AppError::Network(format!("Spotify returned HTTP {}", status.as_u16())));
+        return Err(AppError::Network(format!(
+            "Spotify returned HTTP {}",
+            status.as_u16()
+        )));
     }
     Ok(resp.text().await?)
 }
@@ -168,7 +200,12 @@ pub async fn load_public(url: &str) -> AppResult<PublicPlaylist> {
         None => parsed.tracks.len() >= EMBED_CAP,
     };
     Ok(PublicPlaylist {
-        playlist: Playlist { id, name: parsed.name, owner: parsed.owner, tracks: parsed.tracks },
+        playlist: Playlist {
+            id,
+            name: parsed.name,
+            owner: parsed.owner,
+            tracks: parsed.tracks,
+        },
         truncated,
         total,
     })
@@ -183,12 +220,21 @@ mod tests {
     #[test]
     fn redirects_stay_on_open_spotify() {
         let u = |s: &str| url::Url::parse(s).unwrap();
-        assert!(redirect_ok(&u("https://open.spotify.com/intl-tr/playlist/x"), 1));
+        assert!(redirect_ok(
+            &u("https://open.spotify.com/intl-tr/playlist/x"),
+            1
+        ));
         assert!(redirect_ok(&u("https://open.spotify.com/a"), MAX_REDIRECTS));
-        assert!(!redirect_ok(&u("https://open.spotify.com/a"), MAX_REDIRECTS + 1));
+        assert!(!redirect_ok(
+            &u("https://open.spotify.com/a"),
+            MAX_REDIRECTS + 1
+        ));
         assert!(!redirect_ok(&u("http://open.spotify.com/a"), 1));
         assert!(!redirect_ok(&u("https://accounts.spotify.com/login"), 1));
-        assert!(!redirect_ok(&u("https://open.spotify.com.evil.example/"), 1));
+        assert!(!redirect_ok(
+            &u("https://open.spotify.com.evil.example/"),
+            1
+        ));
         assert!(!redirect_ok(&u("https://open.spotify.com:8443/"), 1));
         let _ = public_client();
     }
@@ -204,7 +250,9 @@ mod tests {
         }
         assert!(parse_playlist_id("https://example.com/playlist/37i9dQZF1DXcBWIGoYBM5M").is_err());
         assert!(parse_playlist_id("https://open.spotify.com/playlist/short").is_err());
-        assert!(parse_playlist_id("https://open.spotify.com/track/37i9dQZF1DXcBWIGoYBM5M").is_err());
+        assert!(
+            parse_playlist_id("https://open.spotify.com/track/37i9dQZF1DXcBWIGoYBM5M").is_err()
+        );
     }
 
     const HTML: &str = r#"<html><head><meta property="music:song_count" content="150"></head><body>
@@ -221,14 +269,19 @@ mod tests {
         assert_eq!(p.tracks[0].artists, vec!["A", "B"]);
         assert_eq!(p.tracks[0].duration_ms, Some(200000));
         assert_eq!(extract_song_count(HTML), Some(150));
-        assert_eq!(extract_song_count(r#"<meta content="7" name="music:song_count">"#), Some(7));
+        assert_eq!(
+            extract_song_count(r#"<meta content="7" name="music:song_count">"#),
+            Some(7)
+        );
         assert!(parse_embed("<html></html>").is_err());
     }
 
     #[tokio::test]
     #[ignore]
     async fn live_public() {
-        let r = load_public(&format!("https://open.spotify.com/playlist/{ID}")).await.unwrap();
+        let r = load_public(&format!("https://open.spotify.com/playlist/{ID}"))
+            .await
+            .unwrap();
         println!(
             "name={:?} tracks={} truncated={} total={:?} first={:?}",
             r.playlist.name,

@@ -18,7 +18,7 @@ use error::{AppError, AppResult};
 use model::*;
 use store::Store;
 use transfer::Jobs;
-use ytmusic::auth::{parse_raw_headers, BrowserAuth};
+use ytmusic::auth::{BrowserAuth, parse_raw_headers};
 use ytmusic::client::YtmClient;
 
 const KEY_YTM_AUTH: &str = "ytm.auth";
@@ -108,11 +108,15 @@ async fn ytm_client(app: &AppHandle, st: &AppState) -> AppResult<(YtmClient, Ytm
         return Err(AppError::Auth(msg));
     }
     let generation = st.auth_gen.load(Ordering::SeqCst);
-    let fresh = ytmusic::login::refresh(app).await?.ok_or(AppError::Auth(msg))?;
+    let fresh = ytmusic::login::refresh(app)
+        .await?
+        .ok_or(AppError::Auth(msg))?;
     let client = YtmClient::new(st.http.clone(), Some(fresh.clone()));
     let a = client.account().await?;
     if st.auth_gen.load(Ordering::SeqCst) != generation {
-        return Err(AppError::Auth("the YouTube Music sign-in changed while refreshing; try again".into()));
+        return Err(AppError::Auth(
+            "the YouTube Music sign-in changed while refreshing; try again".into(),
+        ));
     }
     save_ytm(&fresh, "window")?;
     *st.ytm.write().await = Some(fresh);
@@ -140,7 +144,11 @@ async fn spotify_api_status(st: State<'_, AppState>) -> AppResult<SpotifyApiStat
 }
 
 #[tauri::command]
-async fn spotify_api_login(app: AppHandle, st: State<'_, AppState>, client_id: String) -> AppResult<SpotifyApiStatus> {
+async fn spotify_api_login(
+    app: AppHandle,
+    st: State<'_, AppState>,
+    client_id: String,
+) -> AppResult<SpotifyApiStatus> {
     let opener = app.clone();
     spotify::api::login(&st.http, client_id.trim(), move |url| {
         opener
@@ -189,7 +197,9 @@ async fn ytm_connect(st: State<'_, AppState>, raw_headers: String) -> AppResult<
     let auth = parse_raw_headers(&raw_headers)?;
     let _guard = st.auth_lock.lock().await;
     st.bump_auth();
-    let account = YtmClient::new(st.http.clone(), Some(auth.clone())).account().await?;
+    let account = YtmClient::new(st.http.clone(), Some(auth.clone()))
+        .account()
+        .await?;
     save_ytm(&auth, "headers")?;
     *st.ytm.write().await = Some(auth);
     Ok(account)
@@ -219,7 +229,12 @@ async fn ytm_disconnect(app: AppHandle, st: State<'_, AppState>) -> AppResult<()
 // ---------- Matching and transfer ----------
 
 #[tauri::command]
-async fn match_tracks(app: AppHandle, st: State<'_, AppState>, job_id: String, tracks: Vec<Track>) -> AppResult<Vec<MatchResult>> {
+async fn match_tracks(
+    app: AppHandle,
+    st: State<'_, AppState>,
+    job_id: String,
+    tracks: Vec<Track>,
+) -> AppResult<Vec<MatchResult>> {
     let cancel = st.jobs.start(&job_id);
     let r = transfer::match_tracks(&app, &st.http, &st.store, cancel, &job_id, tracks).await;
     st.jobs.finish(&job_id);
@@ -236,18 +251,33 @@ async fn search_alternatives(st: State<'_, AppState>, query: String) -> AppResul
 }
 
 #[tauri::command]
-async fn choose_match(st: State<'_, AppState>, key: String, song: Option<YtmSong>) -> AppResult<()> {
+async fn choose_match(
+    st: State<'_, AppState>,
+    key: String,
+    song: Option<YtmSong>,
+) -> AppResult<()> {
     transfer::choose(&st.store, &key, song).await
 }
 
 #[tauri::command]
-async fn sync_status(st: State<'_, AppState>, playlists: Vec<Playlist>) -> AppResult<std::collections::HashMap<String, SyncInfo>> {
+async fn sync_status(
+    st: State<'_, AppState>,
+    playlists: Vec<Playlist>,
+) -> AppResult<std::collections::HashMap<String, SyncInfo>> {
     let s = st.store.lock().await;
-    Ok(playlists.iter().map(|p| (p.id.clone(), s.sync_info(p))).collect())
+    Ok(playlists
+        .iter()
+        .map(|p| (p.id.clone(), s.sync_info(p)))
+        .collect())
 }
 
 #[tauri::command]
-async fn run_transfer(app: AppHandle, st: State<'_, AppState>, job_id: String, plan: TransferPlan) -> AppResult<TransferReport> {
+async fn run_transfer(
+    app: AppHandle,
+    st: State<'_, AppState>,
+    job_id: String,
+    plan: TransferPlan,
+) -> AppResult<TransferReport> {
     let (client, _) = ytm_client(&app, &st).await?;
     let cancel = st.jobs.start(&job_id);
     let r = transfer::run_transfer(&app, &client, &st.store, cancel, &job_id, plan).await;

@@ -111,7 +111,11 @@ fn strip_decorations(s: &str) -> String {
     // 1. bracketed groups that are decorations
     let no_brackets = re_bracket().replace_all(s, |caps: &regex::Captures| {
         let m = &caps[0];
-        if is_decoration(m) { String::new() } else { m.to_string() }
+        if is_decoration(m) {
+            String::new()
+        } else {
+            m.to_string()
+        }
     });
     // 2. dash-separated segments that are decorations
     let mut parts = re_dash().split(&no_brackets);
@@ -224,7 +228,11 @@ pub fn normalize_artist(s: &str) -> String {
 /// The search query sent to YT Music for a track.
 pub fn build_query(t: &Track) -> String {
     let title = strip_decorations(&t.title);
-    let title = if title.is_empty() { collapse_ws(&t.title) } else { title };
+    let title = if title.is_empty() {
+        collapse_ws(&t.title)
+    } else {
+        title
+    };
     match t.artists.iter().find(|a| !a.trim().is_empty()) {
         Some(a) => format!("{} {}", a.trim(), title),
         None => title,
@@ -274,7 +282,10 @@ pub fn track_key(t: &Track) -> String {
         _ => format!(
             "t:{}|{}",
             normalize_title(&t.title),
-            t.artists.first().map(|a| normalize_artist(a)).unwrap_or_default()
+            t.artists
+                .first()
+                .map(|a| normalize_artist(a))
+                .unwrap_or_default()
         ),
     }
 }
@@ -282,7 +293,8 @@ pub fn track_key(t: &Track) -> String {
 /// Score all candidates, choose the best, set status from the thresholds,
 /// keep up to 4 runners-up as alternatives (best first).
 pub fn pick(t: &Track, candidates: Vec<YtmSong>) -> MatchResult {
-    let mut scored: Vec<(f32, YtmSong)> = candidates.into_iter().map(|c| (score(t, &c), c)).collect();
+    let mut scored: Vec<(f32, YtmSong)> =
+        candidates.into_iter().map(|c| (score(t, &c), c)).collect();
     // Stable sort keeps the search engine's own order for ties.
     scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
     let mut it = scored.into_iter();
@@ -346,7 +358,10 @@ mod tests {
 
     #[test]
     fn normalize_title_strips_decorations() {
-        assert_eq!(normalize_title("Fly Me to the Moon (feat. Foo) - 2011 Remaster"), "fly me to the moon");
+        assert_eq!(
+            normalize_title("Fly Me to the Moon (feat. Foo) - 2011 Remaster"),
+            "fly me to the moon"
+        );
         assert_eq!(normalize_title("Song [Live at Wembley]"), "song");
         assert_eq!(normalize_title("Song - Radio Edit"), "song");
         assert_eq!(normalize_title("Song (Remastered 2009)"), "song");
@@ -367,7 +382,10 @@ mod tests {
     #[test]
     fn normalize_turkish_and_accents() {
         assert_eq!(normalize_title("Gülümse"), "gulumse");
-        assert_eq!(normalize_title("IŞIK İÇİNDE ığ ÇĞÖŞÜ"), "isik icinde ig cgosu");
+        assert_eq!(
+            normalize_title("IŞIK İÇİNDE ığ ÇĞÖŞÜ"),
+            "isik icinde ig cgosu"
+        );
         assert_eq!(normalize_artist("Sezen Aksu"), "sezen aksu");
         assert_eq!(normalize_artist("Sigur Rós"), "sigur ros");
         assert_eq!(normalize_artist("Beyoncé"), "beyonce");
@@ -403,7 +421,12 @@ mod tests {
         let t = tr("Yesterday - 2011 Remaster", &["The Beatles"], Some(125_000));
         let c = yt("a", "Yesterday", &["The Beatles"], Some(126_000));
         assert!(score(&t, &c) >= 0.95);
-        let c2 = yt("b", "Yesterday (Remastered 2009)", &["The Beatles"], Some(125_000));
+        let c2 = yt(
+            "b",
+            "Yesterday (Remastered 2009)",
+            &["The Beatles"],
+            Some(125_000),
+        );
         assert!(score(&t, &c2) >= 0.95);
     }
 
@@ -467,7 +490,12 @@ mod tests {
     #[test]
     fn multi_artist_strings() {
         let t = tr("Song", &["Artist B"], Some(200_000));
-        for joined in ["Artist A & Artist B", "Artist A, Artist B", "Artist A x Artist B", "Artist A and Artist B"] {
+        for joined in [
+            "Artist A & Artist B",
+            "Artist A, Artist B",
+            "Artist A x Artist B",
+            "Artist A and Artist B",
+        ] {
             let c = yt("a", "Song", &[joined], Some(200_000));
             assert!(score(&t, &c) >= 0.95, "{joined}: {}", score(&t, &c));
         }
@@ -493,7 +521,12 @@ mod tests {
     #[test]
     fn unrelated_candidate_is_not_found() {
         let t = tr("Yesterday", &["The Beatles"], Some(125_000));
-        let c = yt("a", "Completely Different Thing", &["Someone Else"], Some(300_000));
+        let c = yt(
+            "a",
+            "Completely Different Thing",
+            &["Someone Else"],
+            Some(300_000),
+        );
         let r = pick(&t, vec![c]);
         assert_eq!(r.status, MatchStatus::NotFound);
         assert!(r.best.is_some());
@@ -546,7 +579,11 @@ mod tests {
 
     #[test]
     fn build_query_output() {
-        let t = tr("Yesterday - Remastered 2009", &["The Beatles", "Guest"], None);
+        let t = tr(
+            "Yesterday - Remastered 2009",
+            &["The Beatles", "Guest"],
+            None,
+        );
         assert_eq!(build_query(&t), "The Beatles Yesterday");
         let t = tr("Gülümse (feat. Biri) [Live]", &["Sezen Aksu"], None);
         assert_eq!(build_query(&t), "Sezen Aksu Gülümse");

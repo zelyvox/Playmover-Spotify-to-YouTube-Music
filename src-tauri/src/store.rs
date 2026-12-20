@@ -205,6 +205,7 @@ mod tests {
             name: "P".into(),
             owner: None,
             tracks: vec![t("x"), t("y")],
+            image: None,
         };
         assert_eq!(s.sync_info(&p).new_tracks, 2);
         s.data.playlists.insert(

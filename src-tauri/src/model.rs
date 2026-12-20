@@ -34,6 +34,9 @@ pub struct Playlist {
     pub name: String,
     pub owner: Option<String>,
     pub tracks: Vec<Track>,
+    /// Cover image URL on a Spotify image host, when the source gives one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

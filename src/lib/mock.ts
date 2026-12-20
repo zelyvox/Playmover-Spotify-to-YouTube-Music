@@ -156,6 +156,14 @@ const BIG_NAMES = [
   "Mezuniyet", "Kamp Ateşi Başında Gitarla Çalınacaklar", "Indie Keşif", "Hüzünlü", "Doğum Günü Partisi Hazırlığı",
 ];
 
+/** Sample cover as an inline SVG (the preview never fetches remote images). */
+function cover(i: number) {
+  const hue = (i * 47) % 360;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="2" height="2" fill="hsl(${hue} 35% 45%)"/><rect width="1" height="1" fill="hsl(${hue + 40} 40% 60%)"/><rect x="1" y="1" width="1" height="1" fill="hsl(${hue + 80} 30% 35%)"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+const BROKEN_COVER = "data:image/png;base64,AAAA";
+
 function bigLibrary(): Library {
   const liked = Array.from({ length: 1174 }, (_, i) => {
     const tr = TRACKS[i % TRACKS.length];
@@ -167,6 +175,8 @@ function bigLibrary(): Library {
     name,
     owner: i % 7 === 3 ? "Spotify" : i % 5 === 4 ? "Deniz Yılmazoğlu" : "sen",
     tracks: pick(...range(0, TRACKS.length).filter((k) => (k * 7 + i * 3) % (3 + (i % 4)) === 0)),
+    // A few local covers, and one that fails to load (falls back to initials).
+    image: i === 1 ? BROKEN_COVER : i % 6 === 0 ? cover(i) : null,
   }));
   return { liked, albums, playlists, skipped: 3 };
 }

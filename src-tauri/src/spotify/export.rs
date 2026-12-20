@@ -386,6 +386,7 @@ fn parse_playlists(root: &Value, lib: &mut Library, ids: &mut PlaylistIds) {
             name,
             owner: None,
             tracks,
+            image: None,
         });
     }
 }

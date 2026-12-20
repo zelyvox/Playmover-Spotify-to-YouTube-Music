@@ -53,6 +53,11 @@ scratch; no code is taken from other projects.
 - Only HTTPS to `music.youtube.com`, `accounts.spotify.com`,
   `api.spotify.com`, `open.spotify.com`. No redirects followed for
   authenticated requests to another host.
+- The webview loads images only from itself and Spotify's cover hosts
+  (`i.scdn.co`, `mosaic.scdn.co`, `image-cdn-ak/fa.spotifycdn.com`; CSP
+  `img-src`). The core passes a cover URL on only if it is https on one of
+  those hosts (`spotify::cover_url`); covers load without a referrer and
+  carry no token.
 - The PKCE redirect listener binds `127.0.0.1` on a fixed port, accepts one
   request with a matching `state`, then closes.
 - Playlists are created PRIVATE unless the user chooses otherwise.

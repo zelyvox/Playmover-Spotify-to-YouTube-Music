@@ -580,7 +580,7 @@ pub async fn load_library(http: &reqwest::Client) -> AppResult<Library> {
         next = next_page(&page);
     }
 
-    let mut metas: Vec<(String, String, Option<String>)> = Vec::new();
+    let mut metas: Vec<(String, String, Option<String>, Option<String>)> = Vec::new();
     let mut next = Some(format!("{API}/me/playlists?limit=50"));
     while let Some(url) = next {
         let page = s.get(&url).await?;
@@ -600,13 +600,14 @@ pub async fn load_library(http: &reqwest::Client) -> AppResult<Library> {
                     .pointer("/owner/display_name")
                     .and_then(Value::as_str)
                     .map(String::from);
-                metas.push((id.to_string(), name, owner));
+                let image = super::cover_url(p.get("images"));
+                metas.push((id.to_string(), name, owner, image));
             }
         }
         next = next_page(&page);
     }
 
-    for (id, name, owner) in metas {
+    for (id, name, owner, image) in metas {
         let mut tracks = Vec::new();
         let mut next = Some(format!("{API}/playlists/{id}/items?limit=100"));
         let mut forbidden = false;
@@ -647,6 +648,7 @@ pub async fn load_library(http: &reqwest::Client) -> AppResult<Library> {
             name,
             owner,
             tracks,
+            image,
         });
     }
     Ok(lib)

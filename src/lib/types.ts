@@ -15,7 +15,7 @@ export interface Playlist {
   name: string;
   owner: string | null;
   tracks: Track[];
-  /** Cover image URL. Not sent by the core yet (UI only, shows a placeholder without it). */
+  /** Cover image URL on a Spotify image host (Web API and public links; never the data export). */
   image?: string | null;
 }
 

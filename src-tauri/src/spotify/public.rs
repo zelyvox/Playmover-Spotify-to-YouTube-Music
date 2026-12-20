@@ -106,6 +106,7 @@ fn extract_song_count(html: &str) -> Option<u32> {
 struct Parsed {
     name: String,
     owner: Option<String>,
+    image: Option<String>,
     tracks: Vec<Track>,
 }
 
@@ -162,6 +163,7 @@ fn parse_embed(html: &str) -> AppResult<Parsed> {
     Ok(Parsed {
         name,
         owner,
+        image: super::cover_url(entity.pointer("/coverArt/sources")),
         tracks,
     })
 }
@@ -206,6 +208,7 @@ pub async fn load_public(url: &str) -> AppResult<PublicPlaylist> {
             id,
             name: parsed.name,
             owner: parsed.owner,
+            image: parsed.image,
             tracks: parsed.tracks,
         },
         truncated,

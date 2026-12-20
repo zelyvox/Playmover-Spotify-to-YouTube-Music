@@ -14,6 +14,8 @@
   let open = $state<Record<string, boolean>>({});
   /** Which library card's preview is open below the cards. */
   let libOpen = $state<string | null>(null);
+  /** Covers that failed to load (offline, removed): show the initials instead. */
+  let broken = $state<Record<string, boolean>>({});
 
   const lib = $derived(app.library);
   const liked = $derived(lib?.liked ?? []);
@@ -226,7 +228,14 @@
             <div class="main">
               <input type="checkbox" class="check" id="sel-{p.id}" bind:checked={app.selected[p.id]} aria-label={t("sel.include", { name: p.name })} />
               <span class="art" aria-hidden="true">
-                {#if p.image}<img src={p.image} alt="" loading="lazy" />{:else if top}<Icon name="chart" size={18} />{:else}{initials(p.name)}{/if}
+                {#if p.image && !broken[p.id]}<img
+                    src={p.image}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    referrerpolicy="no-referrer"
+                    onerror={() => (broken[p.id] = true)}
+                  />{:else if top}<Icon name="chart" size={18} />{:else}{initials(p.name)}{/if}
               </span>
               <label class="meta" for="sel-{p.id}">
                 <span class="nm" title={p.name}>{p.name}</span>

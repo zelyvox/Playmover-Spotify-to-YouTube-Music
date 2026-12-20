@@ -2,6 +2,7 @@
   import { slide } from "svelte/transition";
   import { app } from "$lib/state.svelte";
   import * as api from "$lib/api";
+  import { updater } from "$lib/updater.svelte";
   import { t, num, type Key } from "$lib/i18n/index.svelte";
   import type { MissingRow, Privacy } from "$lib/types";
   import Icon from "./Icon.svelte";
@@ -18,7 +19,8 @@
 
   async function start() {
     const p = app.buildPlan();
-    if (!p.items.length) return;
+    // An update install closes the app; never start a job under it.
+    if (!p.items.length || app.transferring || updater.status === "downloading") return;
     const jobId = api.newJobId();
     app.transferJobId = jobId;
     app.transferProgress = {};
@@ -130,7 +132,7 @@
     </ul>
     <div class="pf">
       <div class="spacer"></div>
-      <button class="btn primary lg" onclick={start} disabled={!plan.items.length}>
+      <button class="btn primary lg" onclick={start} disabled={!plan.items.length || updater.status === "downloading"}>
         <Icon name="arrowRight" size={17} stroke={2.2} />
         {t("xfer.start")}
       </button>

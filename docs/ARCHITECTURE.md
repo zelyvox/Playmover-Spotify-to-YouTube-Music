@@ -13,8 +13,10 @@ scratch; no code is taken from other projects.
    - *API*: Spotify Web API with the user's own Dev Mode client ID
      (Authorization Code + PKCE, loopback redirect). Needs Premium on the
      client ID owner's account (Spotify rule since 2026-02).
-2. **Target** (YouTube Music): the user pastes request headers copied from
-   a logged-in music.youtube.com tab; Nakil signs InnerTube calls with them.
+2. **Target** (YouTube Music): the user signs in to Google in a separate
+   in-app window (`ytmusic/login.rs`); Nakil takes that window's session
+   cookies into the keyring and signs InnerTube calls with them. Fallback
+   under "Advanced": paste request headers from a logged-in tab.
 3. **Select**: the user picks playlists and/or liked songs.
 4. **Match**: every track is searched on YT Music (songs filter), the best
    candidate is scored. Statuses: matched / uncertain / not_found. The user
@@ -72,6 +74,11 @@ All commands are async and return `Result<T, AppError>`.
 | `run_transfer` | `job_id: String, plan: TransferPlan` | `TransferReport` |
 | `cancel_job` | `job_id: String` | `()` |
 | `save_report_csv` | `path: String, report: TransferReport` | `()` |
+| `ytm_login_window` | – | `YtmAccount` |
+| `ytm_login_cancel` | – | `()` |
+| `choose_match` | `key: String, song: Option<YtmSong>` | `()` |
+| `sync_status` | `playlists: Vec<Playlist>` | `HashMap<String, SyncInfo>` |
+| `save_missing_report` | `path: String, rows: Vec<MissingRow>` | `()` |
 
 Events (emitted to the UI):
 
@@ -79,3 +86,8 @@ Events (emitted to the UI):
 - `transfer-progress`: `TransferProgress { job_id, item, done, total, message }`
 
 Field names cross the bridge in `camelCase` (`#[serde(rename_all = "camelCase")]`).
+
+## Updates
+
+Tauri updater plugin, signed with our own minisign key; the UI asks before
+downloading. Details and the release steps: `docs/RELEASING.md`.

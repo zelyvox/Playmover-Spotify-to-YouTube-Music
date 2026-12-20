@@ -11,6 +11,8 @@
   import StepMatch from "$lib/components/StepMatch.svelte";
   import StepTransfer from "$lib/components/StepTransfer.svelte";
   import ReportView from "$lib/components/ReportView.svelte";
+  import UpdateBanner from "$lib/components/UpdateBanner.svelte";
+  import { updater } from "$lib/updater.svelte";
   import { t, i18n, LOCALES, type Key } from "$lib/i18n/index.svelte";
 
   const HEAD: { title: Key; sub: Key }[] = [
@@ -39,6 +41,20 @@
       .ytmStatus()
       .then((a) => (app.ytm = a))
       .catch(() => {});
+    void updater.init();
+  });
+
+  const updLine = $derived.by(() => {
+    switch (updater.status) {
+      case "checking":
+        return t("upd.checking");
+      case "uptodate":
+        return t("upd.uptodate");
+      case "error":
+        return updater.version ? "" : t("upd.checkFailed");
+      default:
+        return "";
+    }
   });
 
   function goto(i: number) {
@@ -150,6 +166,8 @@
       </button>
     </nav>
 
+    <UpdateBanner {busy} />
+
     <div class="status">
       <div class="conn" class:on={!!app.library}>
         <span class="led"></span>
@@ -204,6 +222,23 @@
                   {#if i18n.locale === l.id}<Icon name="check" size={14} stroke={2.4} />{/if}
                 </button>
               {/each}
+              {#if api.isTauri}
+                <div class="msep" role="presentation"></div>
+                <div class="mh"><Icon name="refresh" size={14} /> {t("upd.title")}</div>
+                <button
+                  class="mi"
+                  disabled={updater.status === "checking" || updater.status === "downloading"}
+                  onclick={() => {
+                    if (updater.version && updater.status === "available") updater.dismissed = false;
+                    else void updater.check(true);
+                  }}
+                >
+                  {updater.version && updater.status === "available" ? t("upd.available", { v: updater.version }) : t("upd.check")}
+                </button>
+                <div class="mnote" aria-live="polite">
+                  {updLine || (updater.current ? t("upd.current", { v: updater.current }) : "")}
+                </div>
+              {/if}
             </div>
           {/if}
         </div>
@@ -495,6 +530,20 @@
   }
   .mi.on {
     color: var(--text);
+  }
+  .mi:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  .msep {
+    height: 1px;
+    margin: 6px 4px;
+    background: var(--line);
+  }
+  .mnote {
+    padding: 2px 10px 6px;
+    font-size: 12px;
+    color: var(--muted);
   }
   .sep {
     height: 1px;

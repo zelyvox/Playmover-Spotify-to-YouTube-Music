@@ -3,6 +3,7 @@
   import { slide } from "svelte/transition";
   import { app, trackKey, errMessage } from "$lib/state.svelte";
   import * as api from "$lib/api";
+  import { updater } from "$lib/updater.svelte";
   import { t, num, type Key } from "$lib/i18n/index.svelte";
   import type { MatchResult, YtmSong } from "$lib/types";
   import Icon from "./Icon.svelte";
@@ -17,7 +18,8 @@
 
   async function start() {
     const tracks = app.unmatchedTracks;
-    if (!tracks.length || app.matching) return;
+    // An update install closes the app; never start a job under it.
+    if (!tracks.length || app.matching || updater.status === "downloading") return;
     const jobId = api.newJobId();
     app.matchJobId = jobId;
     app.matchTotal = tracks.length;
@@ -179,7 +181,7 @@
     {#if app.matching}
       <button class="btn danger" onclick={cancel}><Icon name="stop" size={14} /> {t("common.cancel")}</button>
     {:else if counts.pending}
-      <button class="btn primary" onclick={start}><Icon name="refresh" size={16} /> {t("match.continue")}</button>
+      <button class="btn primary" onclick={start} disabled={updater.status === "downloading"}><Icon name="refresh" size={16} /> {t("match.continue")}</button>
     {/if}
   </div>
   <div

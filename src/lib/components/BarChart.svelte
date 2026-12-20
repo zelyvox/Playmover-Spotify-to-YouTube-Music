@@ -31,15 +31,14 @@
     <line x1="0" x2={W} y1={(height - padB) * (1 - g)} y2={(height - padB) * (1 - g)} class="grid" />
   {/each}
   {#each values as v, i (i)}
-    {@const h = Math.max(2, (v / max) * (height - padB - 6))}
+    {const h = $derived(Math.max(2, (v / max) * (height - padB - 6)))}
     <rect
       x={i * slot + (slot - bw) / 2}
       y={height - padB - h}
       width={bw}
       height={h}
       rx={Math.min(4, bw / 2)}
-      class="bar"
-      class:peak={i === peak}
+      class={["bar", { peak: i === peak }]}
       style:animation-delay="{i * 18}ms"
     >
       <title>{labels[i]}: {format(v)}</title>

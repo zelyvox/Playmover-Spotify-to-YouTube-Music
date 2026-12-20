@@ -13,6 +13,7 @@
   import StepTransfer from "$lib/components/StepTransfer.svelte";
   import ReportView from "$lib/components/ReportView.svelte";
   import UpdateBanner from "$lib/components/UpdateBanner.svelte";
+  import UpdateScreen from "$lib/components/UpdateScreen.svelte";
   import WhatsNew from "$lib/components/WhatsNew.svelte";
   import { whatsNew } from "$lib/whatsnew.svelte";
   import { theme, type ThemePref } from "$lib/theme.svelte";
@@ -192,22 +193,18 @@
 
     <nav aria-label={t("nav.steps")} bind:this={navEl}>
       <div
-        class="ind"
-        class:on={ind.on}
-        class:ready={indReady}
+        class={["ind", { on: ind.on, ready: indReady }]}
         style:width="{ind.w}px"
         style:transform="translateX({ind.x}px)"
         aria-hidden="true"
       ></div>
       <ol class="steps">
         {#each STEPS as s, i (s.id)}
-          {@const done = isDone(i)}
-          {@const enabled = app.canEnter(i) && i <= app.reached + 1}
+          {const done = $derived(isDone(i))}
+          {const enabled = $derived(app.canEnter(i) && i <= app.reached + 1)}
           <li>
             <button
-              class="step"
-              class:active={app.view === "wizard" && app.step === i}
-              class:done
+              class={["step", { active: app.view === "wizard" && app.step === i, done }]}
               disabled={!enabled || (busy && app.step !== i)}
               aria-current={app.view === "wizard" && app.step === i ? "step" : undefined}
               title={t(s.hint)}
@@ -229,8 +226,7 @@
 
     <div class="tools">
       <button
-        class="tool"
-        class:on={app.view === "report"}
+        class={["tool", { on: app.view === "report" }]}
         aria-current={app.view === "report" ? "page" : undefined}
         disabled={busy}
         title={app.listening ? t("nav.report.ready") : t("nav.report.hint")}
@@ -257,14 +253,14 @@
           <div class="menu" role="group" aria-label={t("settings.title")} in:popIn out:popOut>
             <div class="mh"><Icon name="user" size={14} /> {t("settings.accounts")}</div>
             <div class="acct">
-              <span class="led" class:on={!!app.library}></span>
+              <span class={["led", { on: !!app.library }]}></span>
               <div class="cw">
                 <div class="ct">Spotify</div>
                 <div class="cs">{app.library ? spotifyLine : t("side.noSource")}</div>
               </div>
             </div>
             <div class="acct">
-              <span class="led" class:on={!!app.ytm}></span>
+              <span class={["led", { on: !!app.ytm }]}></span>
               <div class="cw">
                 <div class="ct">YouTube Music</div>
                 <div class="cs">{app.ytm ? (app.ytm.name ?? app.ytm.handle ?? t("side.connected")) : t("side.notConnected")}</div>
@@ -274,8 +270,7 @@
             <div class="mh"><Icon name="globe" size={14} /> {t("settings.language")}</div>
             {#each LOCALES as l (l.id)}
               <button
-                class="mi"
-                class:on={i18n.locale === l.id}
+                class={["mi", { on: i18n.locale === l.id }]}
                 aria-pressed={i18n.locale === l.id}
                 onclick={() => {
                   i18n.set(l.id);
@@ -291,8 +286,7 @@
             <div class="seg3" role="radiogroup" aria-label={t("settings.theme")}>
               {#each THEMES as th (th.id)}
                 <button
-                  class="s3"
-                  class:on={theme.pref === th.id}
+                  class={["s3", { on: theme.pref === th.id }]}
                   role="radio"
                   aria-checked={theme.pref === th.id}
                   onclick={() => theme.set(th.id)}
@@ -370,7 +364,7 @@
           <Icon name="arrowLeft" size={16} /> {t("rep.back")}
         </button>
       {:else}
-        <button class="btn ghost" class:gone={app.step === 0} onclick={() => goto(app.step - 1)} disabled={app.step === 0 || busy}>
+        <button class={["btn ghost", { gone: app.step === 0 }]} onclick={() => goto(app.step - 1)} disabled={app.step === 0 || busy}>
           <Icon name="arrowLeft" size={16} /> {t("common.back")}
         </button>
         <div class="spacer"></div>
@@ -399,6 +393,7 @@
 
 <Toasts />
 <WhatsNew />
+<UpdateScreen {busy} />
 
 <style>
   .shell {

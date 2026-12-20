@@ -117,6 +117,29 @@ sidebar): one task on screen at a time.
 - **Bottom bar** (64px): Back on the left, hint and the primary action on
   the right, aligned to the same column.
 
+## Updates
+
+Modelled on the Argus task manager's update flow (studied 2026-12-20, layout
+and values adapted). One surface for the whole update:
+
+- **Offer**: a quiet banner at the top of the column ("Nakil X hazır",
+  Later / View). Never installs on its own.
+- **Update dialog** (`UpdateScreen.svelte`, 520px): logo and a title that
+  follows the phase (ready → downloading → installing → restarting); the
+  release date; Current → New version tiles (the new one accent-tinted);
+  a facts row (size or received / total MB, "Signature verified" once the
+  download passed the minisign check, source); a 3px progress bar
+  (determinate while downloading, a 40% sweep otherwise); the release notes;
+  a hint that lists, matches and settings are kept. Footer: GitHub (ghost)
+  left; Later and "Install and restart" right. While installing the dialog
+  cannot be closed and the primary shows a spinner with the phase.
+- **Failure**: the same dialog turns to an alert mark and a plain reason;
+  Close or Retry. Nothing changed and the app keeps running.
+- Parts rise in on open: 16px, 560 ms on `cubic-bezier(0.2, 0.8, 0.2, 1)`,
+  60 ms apart. After the restart, What's new opens for the new version.
+- Preview: `npm run dev` then `/?demo=update` or `/?demo=update-error`
+  plays a fake update (development builds only).
+
 ## Spacing
 
 4px grid: `--s1` 4, `--s2` 8, `--s3` 12, `--s4` 16, `--s5` 20, `--s6` 24,

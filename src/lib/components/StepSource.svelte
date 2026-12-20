@@ -171,7 +171,7 @@
 </script>
 
 {#if lib}
-  <div class="summary card" class:folds={canFold} transition:slide={{ duration: dur(240), easing: easeOut }}>
+  <div class={["summary card", { folds: canFold }]} transition:slide={{ duration: dur(240), easing: easeOut }}>
     <div class="sum-head">
       <div class="okmark"><Icon name="check" size={16} stroke={2.6} /></div>
       <div>
@@ -223,7 +223,7 @@
 
 {#if canFold}
   <button class="btn sm ghost other" aria-expanded={modesOpen} aria-controls="source-modes" onclick={() => (showModes = !showModes)}>
-    <span class="chev" class:up={modesOpen}><Icon name="chevronDown" size={14} /></span>
+    <span class={["chev", { up: modesOpen }]}><Icon name="chevronDown" size={14} /></span>
     {modesOpen ? t("src.hideSources") : t("src.otherSource")}
   </button>
 {/if}
@@ -234,8 +234,7 @@
   {#each MODES as m (m.id)}
     <button
       id="tab-{m.id}"
-      class="mode"
-      class:on={mode === m.id}
+      class={["mode", { on: mode === m.id }]}
       role="tab"
       aria-selected={mode === m.id}
       aria-controls="panel-{m.id}"
@@ -245,7 +244,7 @@
       <span class="mi"><Icon name={m.icon} size={18} /></span>
       <span class="mt">
         <span class="mtt">{t(m.title)}</span>
-        <span class="badge" class:need={m.need} class:rec={m.id === "export"} title={m.hint ? t(m.hint) : undefined}>
+        <span class={["badge", { need: m.need, rec: m.id === "export" }]} title={m.hint ? t(m.hint) : undefined}>
           {#if m.need}<Icon name="info" size={11} stroke={2.4} />{/if}{t(m.badge)}
         </span>
       </span>

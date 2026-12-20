@@ -116,9 +116,9 @@
     </div>
     <ul class="items">
       {#each plan.items as it, i (it.sourceId ?? it.name)}
-        {@const sync = it.sourceId ? app.sync[it.sourceId] : undefined}
+        {const sync = $derived(it.sourceId ? app.sync[it.sourceId] : undefined)}
         <li class="it" in:fly={{ y: 8, duration: dur(260), delay: stagger(i), easing: easeOut }}>
-          <span class="ic" class:liked={it.kind === "liked"}><Icon name={ICON[it.kind]} size={16} /></span>
+          <span class={["ic", { liked: it.kind === "liked" }]}><Icon name={ICON[it.kind]} size={16} /></span>
           <div class="im">
             <span class="nm">{it.name}</span>
             <span class="sub">
@@ -131,7 +131,7 @@
             </span>
           </div>
           {#if sync?.previouslyTransferred && it.sourceId}
-            {@const sid = it.sourceId}
+            {const sid = $derived(it.sourceId)}
             <label class="toggle">
               <input
                 type="checkbox"
@@ -153,7 +153,7 @@
   {#if app.report}
     <div class="done card" transition:slide={{ duration: dur(260), easing: easeOut }}>
       <div class="dh">
-        <div class="seal" class:warn={app.report.cancelled}>
+        <div class={["seal", { warn: app.report.cancelled }]}>
           <Icon name={app.report.cancelled ? "alert" : "check"} size={18} stroke={2.4} />
         </div>
         <div>
@@ -173,7 +173,7 @@
     {#if app.report}
       {#each app.report.items as it (it.name)}
         <div class="rep">
-          <span class="ic" class:liked={it.kind === "liked"}><Icon name={ICON[it.kind]} size={16} /></span>
+          <span class={["ic", { liked: it.kind === "liked" }]}><Icon name={ICON[it.kind]} size={16} /></span>
           <div class="im">
             <span class="nm">{it.name}</span>
             <span class="sub">
@@ -196,17 +196,17 @@
       {/each}
     {:else}
       {#each plan.items as it (it.sourceId ?? it.name)}
-        {@const p = app.transferProgress[it.name]}
-        {@const frac = p && p.total ? p.done / p.total : 0}
+        {const p = $derived(app.transferProgress[it.name])}
+        {const frac = $derived(p && p.total ? p.done / p.total : 0)}
         <div class="rep live">
-          <span class="ic" class:liked={it.kind === "liked"}><Icon name={ICON[it.kind]} size={16} /></span>
+          <span class={["ic", { liked: it.kind === "liked" }]}><Icon name={ICON[it.kind]} size={16} /></span>
           <div class="im">
             <div class="row1">
               <span class="nm">{it.name}</span>
               <span class="sub">{p ? (MSG[p.message] ? t(MSG[p.message]) : p.message) : t("xfer.queued")}</span>
             </div>
             <div class="bar" role="progressbar" aria-label={it.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(frac * 100)}>
-              <div class="fill" class:idle={!p} style:transform="scaleX({frac})"></div>
+              <div class={["fill", { idle: !p }]} style:transform="scaleX({frac})"></div>
             </div>
           </div>
           <span class="pc">{p ? `${num(p.done)}/${num(p.total)}` : ""}</span>

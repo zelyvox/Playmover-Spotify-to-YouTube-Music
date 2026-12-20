@@ -195,15 +195,14 @@
     aria-valuenow={app.matching ? Math.round(progress * 100) : pct}
     aria-label={t("match.progressLabel")}
   >
-    <div class="fill" class:live={app.matching} style:transform="scaleX({app.matching ? progress : pct / 100})"></div>
+    <div class={["fill", { live: app.matching }]} style:transform="scaleX({app.matching ? progress : pct / 100})"></div>
   </div>
 </div>
 
 <div class="tabs" role="tablist" aria-label={t("match.filterLabel")}>
   {#each TABS as tab (tab.id)}
     <button
-      class="tab"
-      class:on={filter === tab.id}
+      class={["tab", { on: filter === tab.id }]}
       role="tab"
       aria-selected={filter === tab.id}
       onclick={() => {
@@ -226,9 +225,9 @@
     <span role="columnheader"><span class="sr-only">{t("match.col.actions")}</span></span>
   </div>
   {#each visible.slice(0, limit) as row (row.key)}
-    {@const r = row.result}
-    {@const s = r ? shown(row.key, r) : null}
-    <div class="tr" class:open={openKey === row.key} role="row">
+    {const r = $derived(row.result)}
+    {const s = $derived(r ? shown(row.key, r) : null)}
+    <div class={["tr", { open: openKey === row.key }]} role="row">
       <span class="idx" role="cell">{row.i + 1}</span>
       <span class="cell src" role="cell">
         <span class="t1">{row.track.title}</span>
@@ -281,7 +280,7 @@
             <ul class="cands">
               {#each [r.best, ...r.alternatives].filter((x): x is YtmSong => !!x) as c (c.videoId)}
                 <li>
-                  <button class="cand" class:sel={s?.videoId === c.videoId && row.eff !== "skipped"} onclick={() => choose(row.key, r, c)}>
+                  <button class={["cand", { sel: s?.videoId === c.videoId && row.eff !== "skipped" }]} onclick={() => choose(row.key, r, c)}>
                     <span class="radio"></span>
                     <span class="cm">
                       <span class="t1">{c.title}</span>
@@ -308,7 +307,7 @@
               <ul class="cands">
                 {#each searchRes as c (c.videoId)}
                   <li>
-                    <button class="cand" class:sel={s?.videoId === c.videoId} onclick={() => choose(row.key, r, c)}>
+                    <button class={["cand", { sel: s?.videoId === c.videoId }]} onclick={() => choose(row.key, r, c)}>
                       <span class="radio"></span>
                       <span class="cm">
                         <span class="t1">{c.title}</span>

@@ -110,7 +110,7 @@
       <Icon name="terminal" size={18} />
       <span class="at">{t("tgt.adv.title")}</span>
       <span class="muted ad">{t("tgt.adv.desc")}</span>
-      <span class="chev" class:open={advanced}><Icon name="chevronDown" size={16} /></span>
+      <span class={["chev", { open: advanced }]}><Icon name="chevronDown" size={16} /></span>
     </button>
     {#if advanced}
       <div id="adv-body" class="adv-body" transition:slide={{ duration: dur(240), easing: easeOut }}>
@@ -131,8 +131,7 @@
           <div class="ta-wrap">
             <textarea
               id="hdrs"
-              class="textarea mono"
-              class:hidden-text={!reveal}
+              class={["textarea mono", { "hidden-text": !reveal }]}
               rows="9"
               bind:value={headers}
               placeholder={"accept: */*\ncookie: …\nx-goog-authuser: 0\n…"}

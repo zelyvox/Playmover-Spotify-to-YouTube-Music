@@ -93,11 +93,10 @@
 
 <ul class="list">
   {#each filtered as r, i (r.id)}
-    {@const on = !!app.selected[r.id]}
-    {@const sync = app.sync[r.id]}
+    {const on = $derived(!!app.selected[r.id])}
+    {const sync = $derived(app.sync[r.id])}
     <li
-      class="row"
-      class:on
+      class={["row", { on }]}
       in:fly={{ y: 10, duration: dur(280), delay: stagger(i), easing: easeOut }}
       animate:flip={{ duration: dur(240), easing: easeOut }}
     >
@@ -109,7 +108,7 @@
           bind:checked={app.selected[r.id]}
           aria-label={t("sel.include", { name: r.name })}
         />
-        <div class="cover" class:liked={r.liked} class:top={r.id === TOP100_ID} class:albums={!!r.albums}>
+        <div class={["cover", { liked: r.liked, top: r.id === TOP100_ID, albums: !!r.albums }]}>
           <Icon name={r.liked ? "heart" : r.albums ? "disc" : r.id === TOP100_ID ? "chart" : "music"} size={18} />
         </div>
         <label class="meta" for="sel-{r.id}">
@@ -142,19 +141,19 @@
           aria-label={t("sel.preview")}
           title={t("sel.preview")}
         >
-          <span class="chev" class:open={open[r.id]}><Icon name="chevronDown" size={16} /></span>
+          <span class={["chev", { open: open[r.id] }]}><Icon name="chevronDown" size={16} /></span>
         </button>
       </div>
 
       {#if r.liked}
         <div class="likedopt" role="radiogroup" aria-label={t("sel.likedHow")}>
           <span class="muted lo-l">{t("sel.likedHow")}</span>
-          <label class="seg" class:sel={app.likedMode === "like"}>
+          <label class={["seg", { sel: app.likedMode === "like" }]}>
             <input type="radio" name="likedMode" value="like" bind:group={app.likedMode} disabled={!on} />
             <Icon name="heart" size={14} />
             {t("sel.likedAsLike")}
           </label>
-          <label class="seg" class:sel={app.likedMode === "playlist"}>
+          <label class={["seg", { sel: app.likedMode === "playlist" }]}>
             <input type="radio" name="likedMode" value="playlist" bind:group={app.likedMode} disabled={!on} />
             <Icon name="list" size={14} />
             {t("sel.likedAsPlaylist", { name: t("liked.playlistName") })}

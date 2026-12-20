@@ -1,0 +1,114 @@
+# Nakil design system
+
+Direction **Kâğıt** ("paper"), chosen by the operator on 2026-12-20: a warm,
+light, paper-like canvas, ink-dark text and one ink-violet accent. Calm and
+professional: a desktop tool people use once to move their music and then
+close. All values live as CSS custom properties in `src/app.css`; components
+use the tokens, never raw colours.
+
+## Principles
+
+- **One loud thing.** The brand gradient (green→blue→violet→pink) is the
+  logo mark only (`--brand-grad`). Everything else is neutral paper, ink, and
+  one accent for the primary action, selection, focus and progress.
+- **Status colours are for status.** ok / warn / bad / info appear only on
+  results and states, never as decoration.
+- **Hairlines before boxes.** Group with spacing and a 1px line. A card is
+  for a real, separate object (a source option, a playlist row). Never a
+  card inside a card.
+- **Flat.** No glows, no coloured shadows, no gradient text. Only floating
+  layers (menus, dialogs, toasts) carry a shadow.
+- **No eyebrows, no all-caps labels.** Sentence case everywhere.
+
+## Palette
+
+| Token | Value | Use |
+|---|---|---|
+| `--bg` | `#F4F2ED` | Main canvas |
+| `--bg-2` | `#ECE9E2` | Sidebar, recessed wells, table header |
+| `--surface` | `#FBFAF7` | Raised: cards, inputs, menus |
+| `--surface-2` | `#F0EDE6` | Hover on surfaces, secondary button hover |
+| `--surface-3` | `#E6E2D9` | Pressed, progress track |
+| `--line` | `#E0DBD0` | Hairlines, card borders |
+| `--line-2` | `#D0C9BB` | Control borders |
+| `--text` | `#1C1B18` | Primary text (15.4:1 on bg) |
+| `--text-2` | `#45423B` | Secondary text (9.0:1) |
+| `--muted` | `#5F5B53` | Supporting text, labels (6.0:1) |
+| `--faint` | `#6B665D` | Meta text, placeholders, icons (4.6:1 on bg-2) |
+| `--accent` | `#4B3BC4` | Primary button, selection, focus, progress |
+| `--accent-hover` | `#3F30AE` | Primary button hover |
+| `--accent-soft` | accent at 9% | Selected row / option tint |
+| `--accent-line` | accent at 35% | Selected option border |
+| `--on-accent` | `#FFFFFF` | Text on accent (7.7:1) |
+| `--ok` | `#1B7046` | Matched, done |
+| `--warn` | `#8F5B00` | Uncertain, needs review |
+| `--bad` | `#B4323F` | Not found, failed, destructive |
+| `--info` | `#24639A` | Cached, informational |
+
+Each status colour has a `-soft` tint (10%) for pill backgrounds; text on
+the tint uses the solid colour.
+
+## Typography
+
+System face **Segoe UI Variable** (Text optical size for UI, Display for
+headings), installed on every supported Windows; Cascadia Mono for code and
+file names. The CSP forbids remote fonts, and in an Operate-mode desktop
+tool the native face is the familiar, trustworthy choice.
+
+| Token | Size / line height | Weight | Use |
+|---|---|---|---|
+| `--fs-xs` | 12 / 16 | 500 | Pills, meta, table header |
+| `--fs-sm` | 13 / 18 | 400 | Secondary text, small buttons, labels |
+| `--fs-md` | 14 / 20 | 400 | Body, buttons, inputs |
+| `--fs-lg` | 16 / 22 | 600 | Section titles, dialog titles |
+| `--fs-xl` | 22 / 28 | 600 | Page title (one per screen) |
+| `--fs-2xl` | 32 / 36 | 600 | Match percentage |
+| `--fs-3xl` | 48 / 48 | 600 | Listening report hours (one per app) |
+
+Headings: tracking -0.01em. Numbers in tables and counters use
+`font-variant-numeric: tabular-nums`.
+
+## Spacing
+
+4px grid: `--s1` 4, `--s2` 8, `--s3` 12, `--s4` 16, `--s5` 20, `--s6` 24,
+`--s8` 32, `--s10` 40, `--s12` 48. Page padding 32 horizontal; space above a
+section title is larger than below it (24 / 12).
+
+## Sizes and radii
+
+| Element | Size |
+|---|---|
+| Button | 32 high (`.sm` 28, `.lg` 40), padding 0 14 |
+| Input / select | 36 high |
+| Checkbox | 16, radius 4 |
+| Sidebar | 232 wide |
+| Bottom bar | 64 high |
+| `--r-xs` | 4 (checkbox, kbd, code) |
+| `--r-sm` | 6 (small buttons, menu items) |
+| `--r` | 8 (buttons, inputs, list rows) |
+| `--r-lg` | 12 (cards, panels) |
+| `--r-xl` | 14 (dialogs) |
+
+## Elevation
+
+- Cards: `--surface` + 1px `--line`, no shadow.
+- `--shadow-pop`: menus and toasts.
+- `--shadow-dialog`: dialogs, over a `--scrim` backdrop.
+
+## Motion
+
+Input is answered within a frame; nothing moves on its own except progress.
+Only `transform` and `opacity` animate. `prefers-reduced-motion` turns motion
+off: CSS through the global rule in `app.css`, Svelte transitions through
+`dur()` in `src/lib/motion.svelte.ts`.
+
+| Token | Value | Use |
+|---|---|---|
+| `--ease` | `cubic-bezier(0.22, 1, 0.36, 1)` | Default ease-out |
+| `--ease-soft` | `cubic-bezier(0.25, 0.8, 0.25, 1)` | Colour and border changes |
+| `--t-fast` | 120ms | Hover, colour |
+| `--t` | 180ms | Most transitions |
+| `--t-slow` | 260ms | Page and dialog entrances |
+| `--press` | 0.97 | Scale on press (60ms ease-out) |
+
+No bounce or elastic easing.

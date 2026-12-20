@@ -35,7 +35,6 @@ export const tr = {
   "step.transfer": "Aktarım",
   "step.transfer.hint": "Listeleri oluştur",
 
-  "head.eyebrow": "Adım {n} / {total} · {label}",
   "head.source": "Spotify kitaplığını getir",
   "head.source.sub": "Beğendiğin şarkıları ve çalma listelerini üç yoldan biriyle içeri al.",
   "head.target": "YouTube Music hesabını bağla",
@@ -63,10 +62,20 @@ export const tr = {
   "side.noSource": "Kaynak yüklenmedi",
   "side.connected": "Bağlı",
   "side.notConnected": "Bağlı değil",
-  "side.demo": "Önizleme · örnek veri",
+  "side.demo": "Örnek veri",
   "side.demoHint": "Tarayıcıda çalışıyor; gösterilen veriler örnek.",
 
   "settings.title": "Ayarlar",
+
+  "wn.title": "{v} sürümündeki yenilikler",
+  "wn.released": "Yayın tarihi: {date}",
+  "wn.before": "Güncellemeden önce",
+  "wn.current": "Geçerli sürüm",
+  "wn.firstInstall": "İlk kurulum",
+  "wn.features": "Yenilikler",
+  "wn.fixes": "Düzeltmeler",
+  "wn.github": "GitHub'da görüntüle",
+  "wn.open": "Sürüm notlarını aç",
   "settings.language": "Dil",
   "upd.title": "Güncelleme",
   "upd.check": "Güncellemeleri denetle",
@@ -293,7 +302,6 @@ export const tr = {
   "xfer.searchYt": "YouTube'da ara",
 
   // --- dinleme karnesi ---
-  "rep.eyebrow": "Spotify veri dosyandan",
   "rep.title": "Dinleme karnesi",
   "rep.sub": "Ne dinledin, ne zaman dinledin: dinleme geçmişinin özeti.",
   "rep.back": "Aktarıma dön",

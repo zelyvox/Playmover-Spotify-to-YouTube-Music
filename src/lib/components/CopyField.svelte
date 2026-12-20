@@ -34,7 +34,7 @@
     gap: 10px;
     margin-top: 8px;
     padding: 6px 6px 6px 12px;
-    border-radius: 10px;
+    border-radius: var(--r);
     background: var(--bg-2);
     border: 1px solid var(--line-2);
     max-width: 480px;
@@ -43,7 +43,7 @@
     flex: 1;
     min-width: 0;
     font-family: var(--mono);
-    font-size: 12.5px;
+    font-size: var(--fs-sm);
     color: var(--text);
     overflow: hidden;
     text-overflow: ellipsis;

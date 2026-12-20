@@ -140,9 +140,9 @@
     </ul>
     <div class="pf">
       <div class="spacer"></div>
-      <button class="btn primary lg" onclick={start} disabled={!plan.items.length || updater.status === "downloading"}>
-        <Icon name="arrowRight" size={17} stroke={2.2} />
+      <button class="btn primary" onclick={start} disabled={!plan.items.length || updater.status === "downloading"}>
         {t("xfer.start")}
+        <Icon name="arrowRight" size={16} stroke={2.2} />
       </button>
     </div>
   </div>
@@ -151,13 +151,13 @@
     <div class="done card" transition:slide={{ duration: dur(260), easing: easeOut }}>
       <div class="dh">
         <div class="seal" class:warn={app.report.cancelled}>
-          <Icon name={app.report.cancelled ? "alert" : "check"} size={24} stroke={2.4} />
+          <Icon name={app.report.cancelled ? "alert" : "check"} size={18} stroke={2.4} />
         </div>
         <div>
           <h2>{app.report.cancelled ? t("xfer.cancelledTitle") : t("xfer.doneTitle")}</h2>
           <p class="muted">
             {t("xfer.doneBody", { added: totals.added, lists: app.report.items.length })}
-            {#if totals.failed}<span class="bad">{" · "}{t("xfer.failedCount", { n: totals.failed })}</span>{/if}
+            {#if totals.failed}<button class="badlink" onclick={() => document.getElementById("missing")?.scrollIntoView({ behavior: "smooth", block: "start" })}>{t("xfer.failedCount", { n: totals.failed })}</button>{/if}
           </p>
         </div>
         <div class="spacer"></div>
@@ -213,7 +213,7 @@
   </div>
 
   {#if app.report}
-    <section class="missing card">
+    <section class="missing card" id="missing">
       <div class="mh">
         <div>
           <h3>{t("xfer.missingTitle")}</h3>
@@ -251,29 +251,29 @@
     flex: 1;
   }
   .small {
-    font-size: 12.5px;
+    font-size: var(--fs-sm);
   }
   .plan,
   .items,
   .done,
   .missing {
-    margin-bottom: 16px;
+    margin-bottom: var(--s4);
   }
   .plan {
-    padding: 20px 20px 16px;
+    padding: var(--s4) var(--s5) 0;
   }
   .ph h3,
   .mh h3 {
-    font-size: 16px;
+    font-size: var(--fs-lg);
   }
   .ph p,
   .mh p {
-    font-size: 13.5px;
+    font-size: var(--fs-sm);
     margin-top: 2px;
   }
   ul.items {
     list-style: none;
-    margin: 16px 0 0;
+    margin: var(--s4) 0 0;
     padding: 0;
     border-top: 1px solid var(--line);
   }
@@ -281,12 +281,12 @@
   .rep {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 12px 4px;
+    gap: var(--s3);
+    padding: 10px 0;
     border-bottom: 1px solid var(--line);
   }
   .items.card {
-    padding: 4px 18px;
+    padding: 0 var(--s5);
   }
   .items.card .rep:last-of-type {
     border-bottom: 0;
@@ -294,17 +294,16 @@
   .ic {
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
     flex: none;
-    border-radius: 10px;
-    background: linear-gradient(135deg, #273041, #1b212b);
-    border: 1px solid var(--line);
-    color: var(--text-2);
+    border-radius: var(--r);
+    background: var(--bg-2);
+    color: var(--muted);
   }
   .ic.liked {
-    background: linear-gradient(135deg, rgba(62, 212, 155, 0.35), rgba(159, 140, 255, 0.35));
-    color: #fff;
+    background: var(--accent-soft);
+    color: var(--accent);
   }
   .im {
     flex: 1;
@@ -315,7 +314,7 @@
   .row1 {
     display: flex;
     align-items: baseline;
-    gap: 12px;
+    gap: var(--s3);
     justify-content: space-between;
   }
   .nm {
@@ -325,7 +324,7 @@
     text-overflow: ellipsis;
   }
   .sub {
-    font-size: 12.5px;
+    font-size: var(--fs-sm);
     color: var(--muted);
     white-space: nowrap;
     overflow: hidden;
@@ -335,23 +334,45 @@
     color: var(--ok);
   }
   .badc,
-  .bad {
+  .bad,
+  .err {
     color: var(--bad);
   }
-  .err {
-    color: #ff9fb0;
+  .badlink {
+    margin-left: var(--s2);
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--bad);
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: rgba(180, 50, 63, 0.35);
+    text-underline-offset: 3px;
+  }
+  .badlink:hover {
+    text-decoration-color: currentColor;
   }
   .empty {
-    padding: 20px 4px;
+    padding: var(--s5) 0;
   }
   .pf {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding-top: 14px;
+    gap: var(--s3);
+    padding: var(--s3) 0;
+  }
+  /* The start button stays in reach however long the plan is. */
+  .plan .pf {
+    position: sticky;
+    bottom: 0;
+    margin: 0 calc(-1 * var(--s5));
+    padding: var(--s3) var(--s5);
+    background: var(--surface);
+    border-radius: 0 0 var(--r-lg) var(--r-lg);
   }
   .items.card .pf {
-    padding: 12px 0 14px;
     border-top: 1px solid var(--line);
   }
 
@@ -359,7 +380,7 @@
     display: inline-flex;
     align-items: center;
     gap: 10px;
-    font-size: 13px;
+    font-size: var(--fs-sm);
     color: var(--text-2);
     cursor: pointer;
     white-space: nowrap;
@@ -372,11 +393,11 @@
   }
   .sw {
     position: relative;
-    width: 34px;
+    width: 32px;
     height: 20px;
     border-radius: 99px;
-    background: rgba(255, 255, 255, 0.14);
-    transition: background 0.2s;
+    background: var(--line-2);
+    transition: background-color var(--t) var(--ease);
     flex: none;
   }
   .sw::after {
@@ -388,13 +409,14 @@
     height: 14px;
     border-radius: 50%;
     background: #fff;
-    transition: transform 0.2s var(--ease);
+    box-shadow: 0 1px 2px rgba(40, 32, 16, 0.2);
+    transition: transform var(--t) var(--ease);
   }
   .toggle input:checked + .sw {
-    background: var(--grad);
+    background: var(--accent);
   }
   .toggle input:checked + .sw::after {
-    transform: translateX(14px);
+    transform: translateX(12px);
   }
   .toggle input:focus-visible + .sw {
     outline: 2px solid var(--focus);
@@ -402,16 +424,16 @@
   }
 
   .bar {
-    margin-top: 8px;
-    height: 6px;
+    margin-top: var(--s2);
+    height: 4px;
     border-radius: 99px;
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--surface-3);
     overflow: hidden;
   }
   .fill {
     height: 100%;
     border-radius: inherit;
-    background: var(--grad);
+    background: var(--accent);
     transform-origin: left center;
     transition: transform 0.45s var(--ease);
     will-change: transform;
@@ -419,54 +441,59 @@
   .pc {
     width: 76px;
     text-align: right;
-    font-size: 12.5px;
+    font-size: var(--fs-sm);
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
 
   .done {
-    padding: 22px;
-    background:
-      radial-gradient(500px 180px at 0% 0%, rgba(62, 212, 155, 0.12), transparent 70%),
-      radial-gradient(500px 180px at 100% 100%, rgba(242, 97, 122, 0.08), transparent 70%),
-      var(--surface);
+    padding: var(--s5);
   }
   .dh {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: var(--s4);
     flex-wrap: wrap;
   }
   .dh h2 {
-    font-size: 21px;
+    font-size: var(--fs-lg);
+  }
+  .dh p {
+    font-size: var(--fs-sm);
   }
   .seal {
     display: grid;
     place-items: center;
-    width: 52px;
-    height: 52px;
-    border-radius: 16px;
-    background: var(--grad);
-    color: #0b0d12;
-    box-shadow: 0 14px 34px -14px rgba(62, 212, 155, 0.6);
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--ok-soft);
+    color: var(--ok);
+    animation: seal-in var(--t-slow) var(--ease) both;
   }
   .seal.warn {
-    background: rgba(243, 182, 91, 0.2);
+    background: var(--warn-soft);
     color: var(--warn);
-    box-shadow: none;
+  }
+  @keyframes seal-in {
+    from {
+      transform: scale(0.8);
+      opacity: 0;
+    }
   }
 
   .missing {
-    padding: 20px;
+    padding: var(--s5);
+    scroll-margin-top: var(--s4);
   }
   .mh {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--s3);
   }
   .mlist {
     list-style: none;
-    margin: 14px 0 0;
+    margin: var(--s4) 0 0;
     padding: 0;
     max-height: 360px;
     overflow-y: auto;
@@ -475,23 +502,13 @@
   .mlist li {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 10px 2px;
+    gap: var(--s3);
+    padding: 10px 0;
     border-bottom: 1px solid var(--line);
   }
   .mlist .pill {
     width: 96px;
     justify-content: center;
     flex: none;
-  }
-
-  .seal {
-    animation: seal-in 0.5s var(--ease-spring) both;
-  }
-  @keyframes seal-in {
-    from {
-      transform: scale(0.6);
-      opacity: 0;
-    }
   }
 </style>

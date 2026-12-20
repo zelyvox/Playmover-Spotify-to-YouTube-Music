@@ -49,11 +49,11 @@
 
 <style>
   .upd {
-    margin: 0 4px 12px;
-    padding: 12px;
-    border-radius: 12px;
-    background: rgba(108, 184, 240, 0.08);
-    border: 1px solid rgba(108, 184, 240, 0.28);
+    margin: 0 0 var(--s3);
+    padding: var(--s3);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    border: 1px solid var(--line);
   }
   .top {
     display: flex;
@@ -64,11 +64,11 @@
     display: grid;
     place-items: center;
     flex: none;
-    width: 26px;
-    height: 26px;
-    border-radius: 8px;
-    color: var(--info);
-    background: rgba(108, 184, 240, 0.14);
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    color: var(--accent);
+    background: var(--accent-soft);
   }
   .tx {
     min-width: 0;
@@ -77,12 +77,12 @@
     gap: 2px;
   }
   strong {
-    font-size: 13px;
+    font-size: var(--fs-sm);
     font-weight: 600;
   }
   span {
-    font-size: 12px;
-    color: var(--text-2);
+    font-size: var(--fs-xs);
+    color: var(--muted);
   }
   .row {
     display: flex;
@@ -100,7 +100,7 @@
   .bar i {
     display: block;
     height: 100%;
-    background: var(--info);
+    background: var(--accent);
     transition: width 0.2s;
   }
   .bar.indet i {

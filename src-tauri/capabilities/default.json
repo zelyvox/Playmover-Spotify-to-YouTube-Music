@@ -21,6 +21,9 @@
         },
         {
           "url": "https://music.youtube.com/playlist?*"
+        },
+        {
+          "url": "https://github.com/zelyvox/nakil/releases/tag/v*"
         }
       ]
     }

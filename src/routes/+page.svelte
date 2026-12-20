@@ -14,6 +14,8 @@
   import StepTransfer from "$lib/components/StepTransfer.svelte";
   import ReportView from "$lib/components/ReportView.svelte";
   import UpdateBanner from "$lib/components/UpdateBanner.svelte";
+  import WhatsNew from "$lib/components/WhatsNew.svelte";
+  import { whatsNew } from "$lib/whatsnew.svelte";
   import { updater } from "$lib/updater.svelte";
   import { t, i18n, LOCALES, type Key } from "$lib/i18n/index.svelte";
 
@@ -89,6 +91,7 @@
       })
       .catch(() => {});
     void updater.init();
+    void whatsNew.init();
   });
 
   const updLine = $derived.by(() => {
@@ -158,11 +161,11 @@
           </linearGradient>
         </defs>
         <rect width="40" height="40" rx="11" fill="url(#nakil-lg)" />
-        <circle cx="12" cy="20" r="4.2" fill="#0b0d12" />
+        <circle cx="12" cy="20" r="4.2" fill="#1c1b18" />
         <path
           d="M18 20h10m-4.6-4.8L28.2 20l-4.8 4.8"
           fill="none"
-          stroke="#0b0d12"
+          stroke="#1c1b18"
           stroke-width="3"
           stroke-linecap="round"
           stroke-linejoin="round"
@@ -255,6 +258,9 @@
           <span class="demo" title={t("side.demoHint")}>{t("side.demo")}</span>
         {/if}
         <div class="spacer"></div>
+        <button class="ver" onclick={() => whatsNew.show()} aria-label={t("wn.open")} title={t("wn.open")}>
+          v{whatsNew.version}
+        </button>
         <div class="settings" bind:this={settingsEl}>
           <button
             class="btn sm ghost icon"
@@ -312,11 +318,9 @@
       {#key app.view + app.step}
         <div in:headIn>
           {#if app.view === "report"}
-            <div class="eyebrow">{t("rep.eyebrow")}</div>
             <h1>{t("rep.title")}</h1>
             <p class="sub">{t("rep.sub")}</p>
           {:else}
-            <div class="eyebrow">{t("head.eyebrow", { n: app.step + 1, total: STEPS.length, label: t(STEPS[app.step].label) })}</div>
             <h1>{t(HEAD[app.step].title)}</h1>
             <p class="sub">{t(HEAD[app.step].sub)}</p>
           {/if}
@@ -358,7 +362,7 @@
         <div class="spacer"></div>
         {#if app.step < 4}
           {#if nextHint}{#key nextHint}<span class="hint" in:headIn>{nextHint}</span>{/key}{/if}
-          <button class="btn primary lg" onclick={() => goto(app.step + 1)} disabled={!canNext}>
+          <button class="btn primary" onclick={() => goto(app.step + 1)} disabled={!canNext}>
             {nextLabel}
             <Icon name="arrowRight" size={16} stroke={2.2} />
           </button>
@@ -371,11 +375,12 @@
 <svelte:window onclick={onWindowClick} onkeydown={onWindowKey} onresize={placeIndicator} />
 
 <Toasts />
+<WhatsNew />
 
 <style>
   .shell {
     display: grid;
-    grid-template-columns: 252px minmax(0, 1fr);
+    grid-template-columns: 232px minmax(0, 1fr);
     height: 100vh;
   }
 
@@ -383,9 +388,9 @@
   .side {
     display: flex;
     flex-direction: column;
-    gap: 24px;
-    padding: 22px 14px 16px;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.028), rgba(255, 255, 255, 0.008));
+    gap: var(--s6);
+    padding: var(--s5) var(--s3) var(--s3);
+    background: var(--bg-2);
     border-right: 1px solid var(--line);
     min-height: 0;
     overflow-y: auto;
@@ -393,24 +398,23 @@
   .brand {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 0 8px;
+    gap: 10px;
+    padding: 0 var(--s2);
   }
   .logo {
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
     flex: none;
-    filter: drop-shadow(0 6px 16px rgba(159, 140, 255, 0.35));
   }
   .name {
     font-family: var(--font-display);
     font-weight: 700;
-    font-size: 18px;
-    letter-spacing: -0.02em;
+    font-size: var(--fs-lg);
+    letter-spacing: -0.01em;
     line-height: 1.2;
   }
   .tag {
-    font-size: 11.5px;
+    font-size: var(--fs-xs);
     color: var(--muted);
   }
 
@@ -422,11 +426,9 @@
     top: 0;
     left: 0;
     right: 0;
-    border-radius: 12px;
-    background: var(--grad-soft);
-    box-shadow:
-      inset 0 0 0 1px rgba(255, 255, 255, 0.08),
-      0 8px 22px -14px rgba(159, 140, 255, 0.6);
+    border-radius: var(--r);
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgba(40, 32, 16, 0.05);
     opacity: 0;
     pointer-events: none;
     will-change: transform;
@@ -452,10 +454,10 @@
     width: 100%;
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 9px 10px;
+    gap: 10px;
+    padding: var(--s2);
     border: 0;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: transparent;
     color: var(--text-2);
     font: inherit;
@@ -465,12 +467,12 @@
     z-index: 1;
     -webkit-tap-highlight-color: transparent;
     transition:
-      background-color var(--t-fast) var(--ease),
+      background-color var(--t-fast) var(--ease-soft),
       color var(--t) var(--ease),
-      transform var(--t) var(--ease-spring);
+      transform var(--t) var(--ease);
   }
   .step:hover:not(:disabled):not(.active) {
-    background: rgba(255, 255, 255, 0.04);
+    background: var(--hover);
   }
   .step:active:not(:disabled) {
     transform: scale(0.98);
@@ -486,32 +488,29 @@
   .dot {
     display: grid;
     place-items: center;
-    width: 26px;
-    height: 26px;
+    width: 22px;
+    height: 22px;
     flex: none;
     border-radius: 50%;
-    font-size: 12px;
-    font-weight: 700;
-    border: 1.5px solid rgba(255, 255, 255, 0.16);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    box-shadow: inset 0 0 0 1.5px var(--line-2);
     color: inherit;
     transition:
       background-color var(--t) var(--ease),
-      border-color var(--t) var(--ease),
-      color var(--t) var(--ease),
-      box-shadow var(--t-slow) var(--ease),
-      transform var(--t-slow) var(--ease-spring);
+      box-shadow var(--t) var(--ease),
+      color var(--t) var(--ease);
   }
   .step.active .dot {
-    border-color: transparent;
-    background: var(--grad);
-    color: #0b0d12;
-    box-shadow: 0 4px 12px -4px rgba(159, 140, 255, 0.7);
-    transform: scale(1.06);
+    box-shadow: none;
+    background: var(--accent);
+    color: var(--on-accent);
   }
   .step.done .dot {
-    border-color: rgba(62, 212, 155, 0.4);
+    box-shadow: none;
     color: var(--ok);
-    background: rgba(62, 212, 155, 0.1);
+    background: var(--ok-soft);
   }
   .txt {
     display: flex;
@@ -521,10 +520,10 @@
   }
   .l {
     font-weight: 600;
-    font-size: 14px;
+    font-size: var(--fs-md);
   }
   .h {
-    font-size: 12px;
+    font-size: var(--fs-xs);
     color: var(--muted);
   }
   .step:disabled .h {
@@ -535,23 +534,15 @@
     margin-top: auto;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--s1);
+    padding-top: var(--s3);
+    border-top: 1px solid var(--line);
   }
   .conn {
     display: flex;
-    align-items: center;
-    gap: 11px;
-    padding: 10px 12px;
-    border-radius: 12px;
-    border: 1px solid var(--line);
-    background: rgba(255, 255, 255, 0.02);
-    transition:
-      border-color var(--t-slow) var(--ease),
-      background-color var(--t-slow) var(--ease);
-  }
-  .conn.on {
-    border-color: rgba(62, 212, 155, 0.16);
-    background: linear-gradient(120deg, rgba(62, 212, 155, 0.05), rgba(255, 255, 255, 0.015));
+    align-items: flex-start;
+    gap: 10px;
+    padding: 6px var(--s2);
   }
   .cw {
     min-width: 0;
@@ -559,43 +550,25 @@
   .led {
     width: 8px;
     height: 8px;
+    margin-top: 6px;
     border-radius: 50%;
-    background: var(--faint);
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--faint);
     flex: none;
-    position: relative;
     transition:
       background-color var(--t-slow) var(--ease),
       box-shadow var(--t-slow) var(--ease);
   }
   .conn.on .led {
     background: var(--ok);
-    box-shadow: 0 0 0 4px rgba(62, 212, 155, 0.14);
-  }
-  .conn.on .led::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    background: var(--ok);
-    animation: ping 1.4s var(--ease) 1;
-    opacity: 0;
-  }
-  @keyframes ping {
-    from {
-      transform: scale(1);
-      opacity: 0.6;
-    }
-    to {
-      transform: scale(3.2);
-      opacity: 0;
-    }
+    box-shadow: none;
   }
   .ct {
-    font-size: 12.5px;
+    font-size: var(--fs-sm);
     font-weight: 600;
   }
   .cs {
-    font-size: 12px;
+    font-size: var(--fs-xs);
     color: var(--muted);
     overflow: hidden;
     display: -webkit-box;
@@ -607,19 +580,34 @@
   .sfoot {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 2px 2px 0 4px;
+    gap: var(--s2);
+    padding: var(--s1) 0 0 var(--s1);
+  }
+  .ver {
+    height: 22px;
+    padding: 0 var(--s2);
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--faint);
+    font: inherit;
+    font-size: var(--fs-xs);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+  .ver:hover {
+    background: var(--hover);
+    color: var(--text-2);
   }
   .demo {
-    font-size: 11.5px;
+    font-size: var(--fs-xs);
     color: var(--warn);
-    opacity: 0.8;
   }
   .settings {
     position: relative;
   }
   .icon {
-    width: 32px;
+    width: 28px;
     padding: 0;
   }
   .menu {
@@ -627,26 +615,21 @@
     bottom: calc(100% + 6px);
     right: 0;
     z-index: 40;
-    min-width: 180px;
-    padding: 6px;
-    border-radius: 12px;
-    background: rgba(24, 29, 36, 0.92);
-    backdrop-filter: blur(14px) saturate(1.2);
-    border: 1px solid var(--line-2);
-    box-shadow:
-      0 1px 0 rgba(255, 255, 255, 0.05) inset,
-      0 22px 48px -18px rgba(0, 0, 0, 0.85);
+    min-width: 192px;
+    padding: var(--s1);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow-pop);
     transform-origin: bottom right;
   }
   .mh {
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 6px 8px;
-    font-size: 11.5px;
-    font-weight: 650;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    padding: 6px var(--s2) var(--s1);
+    font-size: var(--fs-xs);
+    font-weight: 600;
     color: var(--muted);
   }
   .mi {
@@ -654,30 +637,30 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 8px 10px;
+    height: 32px;
+    padding: 0 var(--s2);
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--r-sm);
     background: transparent;
     color: var(--text-2);
     font: inherit;
-    font-size: 13.5px;
+    font-size: var(--fs-md);
     cursor: pointer;
     text-align: left;
     transition:
-      background-color var(--t-fast) var(--ease),
-      color var(--t-fast) var(--ease),
-      transform var(--t) var(--ease-spring);
-  }
-  .mi:active:not(:disabled) {
-    transform: scale(0.98);
-    transition-duration: 60ms;
+      background-color var(--t-fast) var(--ease-soft),
+      color var(--t-fast) var(--ease-soft);
   }
   .mi:hover {
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--hover);
     color: var(--text);
   }
   .mi.on {
     color: var(--text);
+    font-weight: 600;
+  }
+  .mi.on :global(svg) {
+    color: var(--accent);
   }
   .mi:disabled {
     opacity: 0.55;
@@ -685,24 +668,18 @@
   }
   .msep {
     height: 1px;
-    margin: 6px 4px;
+    margin: var(--s1) var(--s1);
     background: var(--line);
   }
   .mnote {
-    padding: 2px 10px 6px;
-    font-size: 12px;
+    padding: 2px var(--s2) 6px;
+    font-size: var(--fs-xs);
     color: var(--muted);
   }
   .sep {
     height: 1px;
-    margin: 12px 10px;
+    margin: var(--s3) var(--s2);
     background: var(--line);
-  }
-  .step.extra .dot {
-    border-style: dashed;
-  }
-  .step.extra.active .dot {
-    border-style: solid;
   }
 
   /* --- main --- */
@@ -713,61 +690,54 @@
     min-height: 0;
   }
   .head {
-    padding: 28px 40px 18px;
-  }
-  .eyebrow {
-    font-size: 11.5px;
-    font-weight: 650;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--muted);
+    padding: var(--s8) var(--s8) var(--s5);
   }
   h1 {
-    margin-top: 6px;
-    font-size: 26px;
-    line-height: 1.2;
+    font-size: var(--fs-xl);
+    line-height: 28px;
   }
   .sub {
-    margin-top: 6px;
-    color: var(--text-2);
+    margin-top: var(--s1);
+    color: var(--muted);
     max-width: 680px;
   }
   .content {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 6px 40px 32px;
+    padding: 0 var(--s8) var(--s8);
     scrollbar-gutter: stable;
   }
   .page {
-    max-width: 1080px;
+    max-width: 960px;
   }
   .foot {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 14px 40px;
+    gap: var(--s3);
+    height: 64px;
+    flex: none;
+    padding: 0 var(--s8);
     border-top: 1px solid var(--line);
-    background: rgba(10, 12, 16, 0.7);
-    backdrop-filter: blur(10px);
+    background: var(--bg);
   }
   .spacer {
     flex: 1;
   }
   .hint {
-    font-size: 13px;
+    font-size: var(--fs-sm);
     color: var(--muted);
   }
 
   @media (max-width: 1000px) {
     .shell {
-      grid-template-columns: 224px minmax(0, 1fr);
+      grid-template-columns: 216px minmax(0, 1fr);
     }
     .head,
     .content,
     .foot {
-      padding-left: 28px;
-      padding-right: 28px;
+      padding-left: var(--s6);
+      padding-right: var(--s6);
     }
   }
 </style>

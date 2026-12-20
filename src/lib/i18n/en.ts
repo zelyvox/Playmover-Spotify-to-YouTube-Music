@@ -37,7 +37,6 @@ export const en: Record<keyof typeof tr, string> = {
   "step.transfer": "Transfer",
   "step.transfer.hint": "Create playlists",
 
-  "head.eyebrow": "Step {n} of {total} · {label}",
   "head.source": "Bring in your Spotify library",
   "head.source.sub": "Load your liked songs and playlists in one of three ways.",
   "head.target": "Connect YouTube Music",
@@ -65,10 +64,20 @@ export const en: Record<keyof typeof tr, string> = {
   "side.noSource": "No source loaded",
   "side.connected": "Connected",
   "side.notConnected": "Not connected",
-  "side.demo": "Preview · sample data",
+  "side.demo": "Sample data",
   "side.demoHint": "Running in a browser; the data shown is sample data.",
 
   "settings.title": "Settings",
+
+  "wn.title": "What's new in {v}",
+  "wn.released": "Released {date}",
+  "wn.before": "Before the update",
+  "wn.current": "Current version",
+  "wn.firstInstall": "First install",
+  "wn.features": "New",
+  "wn.fixes": "Fixes",
+  "wn.github": "View on GitHub",
+  "wn.open": "Open release notes",
   "settings.language": "Language",
   "upd.title": "Updates",
   "upd.check": "Check for updates",
@@ -295,7 +304,6 @@ export const en: Record<keyof typeof tr, string> = {
   "xfer.searchYt": "Search on YouTube",
 
   // --- listening report ---
-  "rep.eyebrow": "From your Spotify data export",
   "rep.title": "Listening report",
   "rep.sub": "What you played and when: a summary of your streaming history.",
   "rep.back": "Back to transfer",

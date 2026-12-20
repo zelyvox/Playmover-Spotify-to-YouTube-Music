@@ -87,7 +87,7 @@
   </div>
   <div class="summary">
     <strong>{t("sel.summaryLists", { n: app.selectionCount })}</strong>
-    <span class="muted">· {t("sel.summaryTracks", { n: app.selectedTracks.length })}</span>
+    <span class="muted">{t("sel.summaryTracks", { n: app.selectedTracks.length })}</span>
   </div>
 </div>
 
@@ -96,7 +96,7 @@
     {@const on = !!app.selected[r.id]}
     {@const sync = app.sync[r.id]}
     <li
-      class="row card"
+      class="row"
       class:on
       in:fly={{ y: 10, duration: dur(280), delay: stagger(i), easing: easeOut }}
       animate:flip={{ duration: dur(240), easing: easeOut }}
@@ -189,7 +189,7 @@
       {/if}
     </li>
   {:else}
-    <li class="empty card">
+    <li class="empty">
       <Icon name="search" size={22} />
       <p>{t("sel.noResults", { q: query })}</p>
     </li>
@@ -200,21 +200,21 @@
   .toolbar {
     display: flex;
     align-items: center;
-    gap: 14px;
-    margin-bottom: 14px;
+    gap: var(--s3);
+    margin-bottom: var(--s4);
     flex-wrap: wrap;
   }
   .all {
     display: inline-flex;
     align-items: center;
     gap: 10px;
-    padding: 0 12px;
-    height: 40px;
-    border-radius: 10px;
-    border: 1px solid var(--line);
+    padding: 0 var(--s3);
+    height: 36px;
+    border-radius: var(--r);
+    border: 1px solid var(--line-2);
     background: var(--surface);
     cursor: pointer;
-    font-weight: 550;
+    font-weight: 500;
     white-space: nowrap;
   }
   .search {
@@ -224,18 +224,21 @@
   }
   .search :global(.sicon) {
     position: absolute;
-    left: 12px;
+    left: var(--s3);
     top: 50%;
     transform: translateY(-50%);
     color: var(--faint);
     pointer-events: none;
   }
   .search .input {
-    padding-left: 38px;
+    padding-left: 36px;
   }
   .summary {
-    font-size: 13.5px;
+    display: flex;
+    gap: var(--s2);
+    font-size: var(--fs-sm);
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
 
   .list {
@@ -244,55 +247,43 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    overflow: hidden;
   }
   .row {
-    border-radius: 14px;
-    transition:
-      border-color var(--t) var(--ease),
-      box-shadow var(--t-slow) var(--ease),
-      opacity var(--t) var(--ease);
+    transition: background-color var(--t) var(--ease-soft);
   }
-  .row:not(.on) {
-    opacity: 0.62;
+  .row + .row {
+    border-top: 1px solid var(--line);
   }
-  .row.on {
-    border-color: rgba(159, 140, 255, 0.24);
-    box-shadow:
-      var(--shadow),
-      0 10px 28px -20px rgba(159, 140, 255, 0.7);
-  }
-  .row:not(.on):hover {
-    opacity: 0.85;
+  .row:not(.on) .cover,
+  .row:not(.on) .meta {
+    opacity: 0.55;
   }
   .main {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 12px 12px 12px 16px;
+    gap: var(--s3);
+    padding: 10px var(--s3) 10px var(--s4);
   }
   .cover {
     display: grid;
     place-items: center;
-    width: 42px;
-    height: 42px;
+    width: 36px;
+    height: 36px;
     flex: none;
-    border-radius: 10px;
-    background: linear-gradient(135deg, #273041, #1b212b);
-    color: var(--text-2);
-    border: 1px solid var(--line);
+    border-radius: var(--r);
+    background: var(--bg-2);
+    color: var(--muted);
+    transition: opacity var(--t) var(--ease);
   }
-  .cover.liked {
-    background: linear-gradient(135deg, rgba(62, 212, 155, 0.35), rgba(159, 140, 255, 0.35));
-    color: #fff;
-  }
-  .cover.albums {
-    background: linear-gradient(135deg, rgba(108, 184, 240, 0.4), rgba(159, 140, 255, 0.35));
-    color: #fff;
-  }
+  .cover.liked,
+  .cover.albums,
   .cover.top {
-    background: linear-gradient(135deg, rgba(243, 182, 91, 0.4), rgba(242, 97, 122, 0.4));
-    color: #fff;
+    background: var(--accent-soft);
+    color: var(--accent);
   }
   .meta {
     flex: 1;
@@ -300,6 +291,7 @@
     display: flex;
     flex-direction: column;
     cursor: pointer;
+    transition: opacity var(--t) var(--ease);
   }
   .nm {
     font-weight: 600;
@@ -308,7 +300,7 @@
     text-overflow: ellipsis;
   }
   .sub {
-    font-size: 12.5px;
+    font-size: var(--fs-sm);
     color: var(--muted);
   }
   .dot {
@@ -321,17 +313,17 @@
     justify-content: flex-end;
   }
   .privacy {
-    width: 148px;
-    height: 34px;
-    font-size: 13px;
+    width: 140px;
+    height: 32px;
+    font-size: var(--fs-sm);
   }
   .exp {
-    width: 34px;
+    width: 28px;
     padding: 0;
   }
   .chev {
     display: grid;
-    transition: transform 0.2s var(--ease);
+    transition: transform var(--t) var(--ease);
   }
   .chev.open {
     transform: rotate(180deg);
@@ -340,29 +332,37 @@
   .likedopt {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--s2);
     flex-wrap: wrap;
-    padding: 0 16px 14px 88px;
+    padding: 0 var(--s4) var(--s3) 80px;
   }
   .lo-l {
-    font-size: 12.5px;
-    margin-right: 4px;
+    font-size: var(--fs-sm);
+    margin-right: var(--s1);
   }
   .seg {
     position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    height: 32px;
-    padding: 0 12px;
-    border-radius: 9px;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: var(--r-sm);
     border: 1px solid var(--line-2);
-    font-size: 13px;
+    background: var(--surface);
+    font-size: var(--fs-sm);
     color: var(--text-2);
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
     transition:
-      background 0.15s,
-      border-color 0.15s;
+      background-color var(--t-fast) var(--ease-soft),
+      border-color var(--t-fast) var(--ease-soft),
+      color var(--t-fast) var(--ease-soft),
+      transform var(--t) var(--ease);
+  }
+  .seg:active {
+    transform: scale(var(--press));
+    transition-duration: 60ms;
   }
   .seg input {
     position: absolute;
@@ -374,16 +374,17 @@
     outline-offset: 2px;
   }
   .seg.sel {
-    color: var(--text);
-    border-color: rgba(159, 140, 255, 0.5);
-    background: rgba(159, 140, 255, 0.12);
+    color: var(--accent);
+    border-color: var(--accent-line);
+    background: var(--accent-soft);
   }
 
   .preview {
     border-top: 1px solid var(--line);
-    padding: 8px 16px 12px 88px;
+    padding: var(--s2) var(--s4) var(--s3) 80px;
     max-height: 300px;
     overflow-y: auto;
+    background: var(--bg);
   }
   .preview ol {
     list-style: none;
@@ -393,10 +394,12 @@
   .preview li {
     display: grid;
     grid-template-columns: 28px minmax(0, 1.2fr) minmax(0, 1fr) 48px;
-    gap: 12px;
+    gap: var(--s3);
     padding: 6px 0;
-    font-size: 13px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+    font-size: var(--fs-sm);
+  }
+  .preview li + li {
+    border-top: 1px solid var(--line);
   }
   .n,
   .td {
@@ -416,53 +419,25 @@
     color: var(--muted);
   }
   .more {
-    font-size: 12.5px;
-    margin-top: 8px;
+    font-size: var(--fs-sm);
+    margin-top: var(--s2);
   }
   .empty {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
-    padding: 36px;
+    gap: var(--s2);
+    padding: var(--s8);
     color: var(--muted);
   }
 
   @media (max-width: 1060px) {
     .likedopt,
     .preview {
-      padding-left: 16px;
+      padding-left: var(--s4);
     }
     .privacy {
-      width: 128px;
+      width: 124px;
     }
-  }
-
-  .seg {
-    -webkit-tap-highlight-color: transparent;
-    transition:
-      background-color var(--t-fast) var(--ease),
-      border-color var(--t-fast) var(--ease),
-      color var(--t-fast) var(--ease),
-      box-shadow var(--t) var(--ease),
-      transform var(--t) var(--ease-spring);
-  }
-  .seg:active:not(:disabled) {
-    transform: scale(var(--press));
-    transition-duration: 60ms;
-  }
-
-  .exp {
-    -webkit-tap-highlight-color: transparent;
-    transition:
-      background-color var(--t-fast) var(--ease),
-      border-color var(--t-fast) var(--ease),
-      color var(--t-fast) var(--ease),
-      box-shadow var(--t) var(--ease),
-      transform var(--t) var(--ease-spring);
-  }
-  .exp:active:not(:disabled) {
-    transform: scale(var(--press));
-    transition-duration: 60ms;
   }
 </style>

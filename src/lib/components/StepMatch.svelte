@@ -158,9 +158,9 @@
     <div>
       <div class="big">
         {#if app.matching}
-          <span class="grad-text">{num(Math.round(progress * 100))}%</span>
+          <span>{num(Math.round(progress * 100))}%</span>
         {:else}
-          <span class="grad-text">{pct}%</span>
+          <span>{pct}%</span>
         {/if}
       </div>
       <div class="muted">
@@ -238,7 +238,7 @@
           <span class="shimmer"></span>
         {:else if s && row.eff !== "skipped" && row.eff !== "not_found"}
           <span class="t1">{s.title}</span>
-          <span class="t2">{s.artists.join(", ")}{#if s.durationMs}<span class="dim">{" · "}{dur(s.durationMs)}</span>{/if}</span>
+          <span class="t2">{s.artists.join(", ")}{#if s.durationMs}<span class="dim">{"  "}{dur(s.durationMs)}</span>{/if}</span>
         {:else}
           <span class="t2 faint">—</span>
         {/if}
@@ -340,42 +340,43 @@
     flex: 1;
   }
   .prog {
-    padding: 18px 20px 20px;
-    margin-bottom: 16px;
+    padding: var(--s4) var(--s5) var(--s5);
+    margin-bottom: var(--s5);
   }
   .ph {
     display: flex;
     align-items: center;
-    gap: 20px;
+    gap: var(--s5);
     flex-wrap: wrap;
+  }
+  .ph .muted {
+    font-size: var(--fs-sm);
+    font-variant-numeric: tabular-nums;
   }
   .big {
     font-family: var(--font-display);
-    font-size: 34px;
-    font-weight: 700;
-    letter-spacing: -0.03em;
-    line-height: 1.1;
+    font-size: var(--fs-2xl);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 36px;
     font-variant-numeric: tabular-nums;
   }
   .kpis {
     display: flex;
-    gap: 8px;
+    gap: var(--s6);
+    padding-right: var(--s2);
   }
   .kpi {
     display: flex;
     flex-direction: column;
-    min-width: 92px;
-    padding: 8px 12px;
-    border-radius: 11px;
-    font-size: 12px;
+    font-size: var(--fs-xs);
     color: var(--muted);
-    background: rgba(255, 255, 255, 0.025);
-    border: 1px solid var(--line);
   }
   .kpi span {
     font-family: var(--font-display);
-    font-size: 19px;
-    font-weight: 650;
+    font-size: var(--fs-lg);
+    font-weight: 600;
+    color: var(--text);
     font-variant-numeric: tabular-nums;
   }
   .kpi.ok span {
@@ -388,41 +389,28 @@
     color: var(--bad);
   }
   .bar {
-    margin-top: 16px;
-    height: 8px;
+    margin-top: var(--s4);
+    height: 6px;
     border-radius: 99px;
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--surface-3);
     overflow: hidden;
   }
   .fill {
     height: 100%;
     border-radius: inherit;
-    background: var(--grad);
+    background: var(--accent);
     transform-origin: left center;
     transition: transform 0.45s var(--ease);
     will-change: transform;
   }
-  .fill.live {
-    background-size: 200% 100%;
-    animation: flow 2.4s linear infinite;
-  }
-  @keyframes flow {
-    from {
-      background-position: 0% 0;
-    }
-    to {
-      background-position: 200% 0;
-    }
-  }
 
   .tabs {
     display: flex;
-    gap: 4px;
-    margin-bottom: 12px;
-    padding: 4px;
-    border-radius: 12px;
-    background: var(--surface);
-    border: 1px solid var(--line);
+    gap: 2px;
+    margin-bottom: var(--s3);
+    padding: 3px;
+    border-radius: var(--r);
+    background: var(--bg-2);
     width: fit-content;
     max-width: 100%;
     overflow-x: auto;
@@ -430,64 +418,67 @@
   .tab {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    height: 32px;
-    padding: 0 12px;
+    gap: var(--s2);
+    height: 28px;
+    padding: 0 10px;
     border: 0;
-    border-radius: 9px;
+    border-radius: var(--r-sm);
     background: transparent;
-    color: var(--text-2);
+    color: var(--muted);
     font: inherit;
-    font-size: 13px;
-    font-weight: 550;
+    font-size: var(--fs-sm);
+    font-weight: 500;
     cursor: pointer;
     white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--t-fast) var(--ease-soft),
+      color var(--t-fast) var(--ease-soft),
+      transform var(--t) var(--ease);
+  }
+  .tab:active {
+    transform: scale(var(--press));
+    transition-duration: 60ms;
   }
   .tab:hover {
     color: var(--text);
   }
   .tab.on {
-    background: var(--surface-3);
+    background: var(--surface);
     color: var(--text);
-    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset;
+    box-shadow: 0 1px 2px rgba(40, 32, 16, 0.08);
   }
   .cnt {
-    font-size: 11.5px;
-    padding: 0 6px;
-    border-radius: 99px;
-    background: rgba(255, 255, 255, 0.07);
-    color: var(--muted);
+    font-size: var(--fs-xs);
+    color: var(--faint);
     font-variant-numeric: tabular-nums;
   }
 
   .table {
-    border-radius: 14px;
     overflow: hidden;
   }
   .tr {
     display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) 22px minmax(0, 1fr) 196px 92px;
+    grid-template-columns: 36px minmax(0, 1fr) 20px minmax(0, 1fr) 196px 88px;
     align-items: center;
-    gap: 12px;
-    padding: 9px 14px;
+    gap: var(--s3);
+    padding: var(--s2) var(--s4);
     border-bottom: 1px solid var(--line);
   }
   .tr.open {
-    background: rgba(159, 140, 255, 0.05);
+    background: var(--accent-soft);
   }
   .th {
-    font-size: 11.5px;
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: var(--faint);
-    padding-top: 11px;
-    padding-bottom: 11px;
-    background: rgba(255, 255, 255, 0.015);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    color: var(--muted);
+    padding-top: var(--s2);
+    padding-bottom: var(--s2);
+    background: var(--bg-2);
   }
   .idx {
     color: var(--faint);
-    font-size: 12px;
+    font-size: var(--fs-xs);
     font-variant-numeric: tabular-nums;
   }
   .cell {
@@ -502,17 +493,18 @@
     text-overflow: ellipsis;
   }
   .t1 {
-    font-weight: 550;
-    font-size: 13.5px;
+    font-weight: 500;
+    font-size: var(--fs-md);
   }
   .t2 {
-    font-size: 12.5px;
+    font-size: var(--fs-sm);
     color: var(--muted);
   }
   .dim {
     color: var(--faint);
-    font-size: 12px;
+    font-size: var(--fs-xs);
     font-variant-numeric: tabular-nums;
+    white-space: pre;
   }
   .arrow {
     color: var(--faint);
@@ -520,23 +512,18 @@
   .st {
     flex-direction: row;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     flex-wrap: wrap;
   }
   .conf {
-    font-size: 12px;
+    font-size: var(--fs-xs);
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
   .cached {
-    font-size: 10.5px;
-    font-weight: 650;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    color: var(--a2);
-    padding: 1px 6px;
-    border-radius: 6px;
-    border: 1px solid rgba(79, 184, 232, 0.3);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    color: var(--info);
   }
   .act {
     align-items: flex-end;
@@ -545,29 +532,35 @@
     display: block;
     height: 10px;
     width: 70%;
-    border-radius: 6px;
-    background: linear-gradient(90deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04));
+    border-radius: var(--r-xs);
+    background: linear-gradient(90deg, var(--bg-2), var(--surface-3), var(--bg-2));
     background-size: 200% 100%;
     animation: flow 1.4s linear infinite;
   }
+  @keyframes flow {
+    from {
+      background-position: 0% 0;
+    }
+    to {
+      background-position: 200% 0;
+    }
+  }
 
   .fix {
-    padding: 14px 18px 14px 66px;
+    padding: var(--s4) var(--s5) var(--s4) 64px;
     border-bottom: 1px solid var(--line);
-    background: rgba(159, 140, 255, 0.04);
+    background: var(--bg);
   }
   .fix-cols {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 22px;
+    gap: var(--s6);
   }
   .fx-h {
-    font-size: 12px;
-    font-weight: 650;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--muted);
-    margin-bottom: 8px;
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    color: var(--text-2);
+    margin-bottom: var(--s2);
   }
   .cands {
     list-style: none;
@@ -575,41 +568,52 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--s1);
   }
   .sform + .cands {
-    margin-top: 8px;
+    margin-top: var(--s2);
   }
   .cand {
     width: 100%;
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 8px 10px;
-    border-radius: 10px;
-    border: 1px solid transparent;
-    background: rgba(255, 255, 255, 0.025);
+    padding: var(--s2) 10px;
+    border-radius: var(--r);
+    border: 1px solid var(--line);
+    background: var(--surface);
     color: var(--text);
     font: inherit;
     text-align: left;
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--t-fast) var(--ease-soft),
+      border-color var(--t-fast) var(--ease-soft),
+      transform var(--t) var(--ease);
+  }
+  .cand:active {
+    transform: scale(0.99);
+    transition-duration: 60ms;
   }
   .cand:hover {
-    background: rgba(255, 255, 255, 0.05);
+    border-color: var(--line-2);
   }
   .cand.sel {
-    border-color: rgba(159, 140, 255, 0.5);
-    background: rgba(159, 140, 255, 0.1);
+    border-color: var(--accent-line);
+    background: var(--accent-soft);
   }
   .radio {
     flex: none;
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    border: 1.5px solid rgba(255, 255, 255, 0.3);
+    border: 1.5px solid #a9a193;
+    background: var(--surface);
+    transition: border var(--t-fast) var(--ease);
   }
   .cand.sel .radio {
-    border: 5px solid var(--a3);
+    border: 5px solid var(--accent);
   }
   .cm {
     flex: 1;
@@ -619,29 +623,26 @@
   }
   .sform {
     display: flex;
-    gap: 8px;
+    gap: var(--s2);
   }
   .sform .input {
-    height: 34px;
-  }
-  .sform .btn {
-    --bh: 34px;
+    height: 32px;
   }
   .fix-foot {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-top: 12px;
+    gap: var(--s2);
+    margin-top: var(--s3);
   }
   .small {
-    font-size: 12.5px;
+    font-size: var(--fs-sm);
   }
   .none {
-    padding: 28px;
+    padding: var(--s8);
     text-align: center;
   }
   .morebar {
-    padding: 12px;
+    padding: var(--s3);
     display: flex;
     justify-content: center;
   }
@@ -649,44 +650,16 @@
   @media (max-width: 1060px) {
     .tr {
       grid-template-columns: 32px minmax(0, 1fr) 16px minmax(0, 1fr) 150px 84px;
-      gap: 8px;
+      gap: var(--s2);
     }
     .conf {
       display: none;
     }
     .fix {
-      padding-left: 18px;
+      padding-left: var(--s5);
     }
     .fix-cols {
       grid-template-columns: 1fr;
     }
-  }
-
-  .tab {
-    -webkit-tap-highlight-color: transparent;
-    transition:
-      background-color var(--t-fast) var(--ease),
-      border-color var(--t-fast) var(--ease),
-      color var(--t-fast) var(--ease),
-      box-shadow var(--t) var(--ease),
-      transform var(--t) var(--ease-spring);
-  }
-  .tab:active:not(:disabled) {
-    transform: scale(var(--press));
-    transition-duration: 60ms;
-  }
-
-  .cand {
-    -webkit-tap-highlight-color: transparent;
-    transition:
-      background-color var(--t-fast) var(--ease),
-      border-color var(--t-fast) var(--ease),
-      color var(--t-fast) var(--ease),
-      box-shadow var(--t) var(--ease),
-      transform var(--t) var(--ease-spring);
-  }
-  .cand:active:not(:disabled) {
-    transform: scale(var(--press));
-    transition-duration: 60ms;
   }
 </style>

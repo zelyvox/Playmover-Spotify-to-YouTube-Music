@@ -18,7 +18,6 @@
     showEvery?: number;
   } = $props();
 
-  const uid = `bc${Math.random().toString(36).slice(2, 8)}`;
   const W = $derived(width);
   const padB = 22;
   const max = $derived(Math.max(1, ...values));
@@ -28,16 +27,6 @@
 </script>
 
 <svg viewBox="0 0 {W} {height}" role="img" aria-label={title} class="chart">
-  <defs>
-    <linearGradient id="{uid}-g" x1="0" y1="1" x2="0" y2="0">
-      <stop offset="0" stop-color="#4fb8e8" stop-opacity="0.55" />
-      <stop offset="1" stop-color="#9f8cff" stop-opacity="0.95" />
-    </linearGradient>
-    <linearGradient id="{uid}-p" x1="0" y1="1" x2="0" y2="0">
-      <stop offset="0" stop-color="#9f8cff" />
-      <stop offset="1" stop-color="#f2617a" />
-    </linearGradient>
-  </defs>
   {#each [0.25, 0.5, 0.75, 1] as g (g)}
     <line x1="0" x2={W} y1={(height - padB) * (1 - g)} y2={(height - padB) * (1 - g)} class="grid" />
   {/each}
@@ -49,8 +38,8 @@
       width={bw}
       height={h}
       rx={Math.min(4, bw / 2)}
-      fill="url(#{uid}-{i === peak ? 'p' : 'g'})"
       class="bar"
+      class:peak={i === peak}
       style:animation-delay="{i * 18}ms"
     >
       <title>{labels[i]}: {format(v)}</title>
@@ -71,7 +60,7 @@
     overflow: visible;
   }
   .grid {
-    stroke: rgba(255, 255, 255, 0.05);
+    stroke: var(--line);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
   }
@@ -81,9 +70,13 @@
     font-family: var(--font);
   }
   .bar {
+    fill: rgba(75, 59, 196, 0.28);
     transform-box: fill-box;
     transform-origin: bottom;
     animation: grow 0.6s var(--ease) both;
+  }
+  .bar.peak {
+    fill: var(--accent);
   }
   @keyframes grow {
     from {

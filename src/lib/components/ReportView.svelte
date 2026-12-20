@@ -39,18 +39,17 @@
 
 {#if !r}
   <div class="empty card">
-    <div class="eic"><Icon name="chart" size={30} stroke={1.5} /></div>
+    <div class="eic"><Icon name="chart" size={22} stroke={1.6} /></div>
     <h2>{t("rep.emptyTitle")}</h2>
     <p class="muted">{app.source === "export" ? t("rep.emptyNoHistory") : t("rep.emptyBody")}</p>
     <button class="btn primary" onclick={() => app.go(0)}><Icon name="archive" size={16} /> {t("rep.emptyCta")}</button>
   </div>
 {:else}
   <div class="hero card">
-    <div class="hglow" aria-hidden="true"></div>
     <div class="hl">
-      <div class="eyebrow">{t("rep.period", { from: fmtDate(r.firstDate), to: fmtDate(r.lastDate) })}</div>
+      <div class="period">{t("rep.period", { from: fmtDate(r.firstDate), to: fmtDate(r.lastDate) })}</div>
       <div class="hours">
-        <span class="grad-text">{num(Math.round(hours))}</span>
+        <span class="hv">{num(Math.round(hours))}</span>
         <span class="unit">{t("rep.hours")}</span>
       </div>
       <p class="muted">{t("rep.heroLine", { plays: r.totalPlays, days: Math.round(r.totalMinutes / 1440) })}</p>
@@ -81,7 +80,7 @@
 
   {#if r.topTracks.length}
     <div class="cta card">
-      <div class="cic"><Icon name="heart" size={20} /></div>
+      <div class="cic"><Icon name="heart" size={18} /></div>
       <div class="ct">
         <strong>{t("rep.ctaTitle", { n: Math.min(100, r.topTracks.length) })}</strong>
         <span class="muted">{t("rep.ctaBody")}</span>
@@ -173,95 +172,82 @@
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 10px;
-    padding: 48px 28px;
+    gap: var(--s2);
+    padding: var(--s12) var(--s8);
   }
   .empty h2 {
-    font-size: 20px;
+    font-size: var(--fs-lg);
   }
   .empty p {
     max-width: 480px;
-    margin-bottom: 8px;
+    margin-bottom: var(--s3);
   }
   .eic {
     display: grid;
     place-items: center;
-    width: 64px;
-    height: 64px;
-    border-radius: 20px;
-    background: var(--grad-soft);
-    border: 1px solid var(--line-2);
-    margin-bottom: 4px;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--r-lg);
+    background: var(--bg-2);
+    color: var(--muted);
+    margin-bottom: var(--s2);
   }
 
   .hero {
-    position: relative;
-    overflow: hidden;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-    gap: 24px;
-    padding: 26px;
-    margin-bottom: 14px;
+    gap: var(--s8);
+    padding: var(--s6);
+    margin-bottom: var(--s4);
   }
-  .hglow {
-    position: absolute;
-    inset: 0;
-    background:
-      radial-gradient(420px 220px at 0% 0%, rgba(62, 212, 155, 0.14), transparent 70%),
-      radial-gradient(420px 240px at 100% 100%, rgba(242, 97, 122, 0.12), transparent 70%),
-      radial-gradient(300px 200px at 60% 0%, rgba(159, 140, 255, 0.12), transparent 70%);
-    pointer-events: none;
-  }
-  .hl,
-  .facts {
-    position: relative;
-  }
-  .eyebrow {
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+  .period {
+    font-size: var(--fs-sm);
     color: var(--muted);
+    font-variant-numeric: tabular-nums;
   }
   .hours {
-    margin: 6px 0 8px;
+    display: flex;
+    align-items: baseline;
+    gap: var(--s2);
+    margin: var(--s2) 0;
     font-family: var(--font-display);
-    font-weight: 750;
-    letter-spacing: -0.04em;
     line-height: 1;
   }
-  .hours .grad-text {
-    font-size: 64px;
+  .hv {
+    font-size: var(--fs-3xl);
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
   }
   .unit {
-    font-size: 20px;
+    font-size: var(--fs-lg);
     font-weight: 600;
     color: var(--text-2);
-    letter-spacing: -0.01em;
+  }
+  .hl p {
+    font-size: var(--fs-sm);
   }
   .facts {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    gap: var(--s4) var(--s6);
     align-content: center;
+    padding-left: var(--s8);
+    border-left: 1px solid var(--line);
   }
   .fact {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 12px 14px;
-    border-radius: 12px;
-    background: rgba(10, 12, 16, 0.45);
-    border: 1px solid var(--line);
     min-width: 0;
   }
   .fl {
-    font-size: 11.5px;
+    font-size: var(--fs-xs);
     color: var(--muted);
   }
   .fv {
-    font-weight: 650;
-    font-size: 15px;
+    font-weight: 600;
+    font-size: var(--fs-md);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -270,47 +256,45 @@
   .cta {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 14px 16px;
-    margin-bottom: 14px;
-    border: 1px solid transparent;
-    background:
-      linear-gradient(var(--surface), var(--surface)) padding-box,
-      var(--grad) border-box;
+    gap: var(--s3);
+    padding: var(--s3) var(--s4);
+    margin-bottom: var(--s4);
+    border-color: var(--accent-line);
+    background: var(--accent-soft);
   }
   .cic {
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 12px;
-    background: var(--grad);
-    color: #0b0d12;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--accent);
     flex: none;
   }
   .ct {
     flex: 1;
     display: flex;
     flex-direction: column;
-    font-size: 13.5px;
+    font-size: var(--fs-sm);
     min-width: 0;
   }
 
   .grid2 {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-    margin-bottom: 14px;
+    gap: var(--s4);
+    margin-bottom: var(--s4);
   }
   .pane {
-    padding: 18px 20px;
+    padding: var(--s4) var(--s5);
   }
   .wide {
-    margin-bottom: 14px;
+    margin-bottom: var(--s4);
   }
   .pane h3 {
-    font-size: 14.5px;
-    margin-bottom: 12px;
+    font-size: var(--fs-md);
+    margin-bottom: var(--s3);
   }
   .rank {
     list-style: none;
@@ -318,17 +302,17 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: var(--s2);
   }
   .rank li {
     display: grid;
-    grid-template-columns: 22px minmax(0, 1fr) auto;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
     gap: 10px;
     align-items: center;
   }
   .rn {
-    font-size: 12px;
-    font-weight: 700;
+    font-size: var(--fs-xs);
+    font-weight: 600;
     color: var(--faint);
     font-variant-numeric: tabular-nums;
   }
@@ -341,14 +325,14 @@
     min-width: 0;
   }
   .r1 {
-    font-weight: 550;
-    font-size: 13.5px;
+    font-weight: 500;
+    font-size: var(--fs-md);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .r2 {
-    font-size: 12px;
+    font-size: var(--fs-xs);
     color: var(--muted);
     white-space: nowrap;
     overflow: hidden;
@@ -357,18 +341,18 @@
   .rb {
     display: block;
     height: 3px;
-    margin-top: 5px;
+    margin-top: var(--s1);
     border-radius: 9px;
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--bg-2);
     overflow: hidden;
   }
   .rb span {
     display: block;
     height: 100%;
     border-radius: inherit;
-    background: var(--grad);
+    background: var(--accent);
     transform-origin: left center;
-    animation: grow-x 0.7s var(--ease) both;
+    animation: grow-x 0.6s var(--ease) both;
   }
   .rank li:nth-child(2) .rb span { animation-delay: 30ms; }
   .rank li:nth-child(3) .rb span { animation-delay: 60ms; }
@@ -381,18 +365,24 @@
     }
   }
   .rv {
-    font-size: 12px;
+    font-size: var(--fs-xs);
     color: var(--muted);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
   .foot {
-    font-size: 12px;
+    font-size: var(--fs-xs);
   }
 
   @media (max-width: 1060px) {
     .hero {
       grid-template-columns: 1fr;
+    }
+    .facts {
+      padding-left: 0;
+      padding-top: var(--s4);
+      border-left: 0;
+      border-top: 1px solid var(--line);
     }
   }
   @media (max-width: 860px) {

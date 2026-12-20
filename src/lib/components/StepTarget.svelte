@@ -81,8 +81,7 @@
   </div>
 {:else}
   <div class="hero card">
-    <div class="glow" aria-hidden="true"></div>
-    <div class="hero-ic"><Icon name="music" size={28} stroke={1.6} /></div>
+    <div class="hero-ic"><Icon name="music" size={22} stroke={1.7} /></div>
     <h2>{t("tgt.heroTitle")}</h2>
     <p class="muted">{t("tgt.heroBody")}</p>
     {#if waiting}
@@ -92,7 +91,7 @@
         <button class="btn sm" onclick={cancelLogin}>{t("common.cancel")}</button>
       </div>
     {:else}
-      <button class="btn primary lg" onclick={login}>
+      <button class="btn primary" onclick={login}>
         <Icon name="user" size={17} />
         {t("tgt.login")}
       </button>
@@ -101,7 +100,7 @@
 {/if}
 
 <div class="note">
-  <Icon name="shield" size={18} />
+  <Icon name="shield" size={16} />
   <p><Rich text={t("tgt.securityNote")} /></p>
 </div>
 
@@ -162,105 +161,93 @@
   .account {
     display: flex;
     align-items: center;
-    gap: 16px;
-    padding: 20px 22px;
-    background:
-      linear-gradient(120deg, rgba(159, 140, 255, 0.1), rgba(242, 97, 122, 0.06) 60%, transparent),
-      var(--surface);
+    gap: var(--s4);
+    padding: var(--s4) var(--s5);
   }
   .avatar {
     display: grid;
     place-items: center;
-    width: 52px;
-    height: 52px;
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
-    background: var(--grad);
-    color: #0b0d12;
+    background: var(--accent-soft);
+    color: var(--accent);
     font-family: var(--font-display);
-    font-size: 22px;
-    font-weight: 700;
+    font-size: var(--fs-lg);
+    font-weight: 600;
+    animation: seal-in var(--t-slow) var(--ease) both;
+  }
+  @keyframes seal-in {
+    from {
+      transform: scale(0.8);
+      opacity: 0;
+    }
   }
   .lbl {
-    font-size: 12px;
+    font-size: var(--fs-xs);
     color: var(--muted);
   }
   .nm {
     font-family: var(--font-display);
-    font-size: 19px;
-    font-weight: 650;
+    font-size: var(--fs-lg);
+    font-weight: 600;
   }
   .hd {
-    font-size: 13px;
+    font-size: var(--fs-sm);
   }
 
   .hero {
-    position: relative;
-    overflow: hidden;
     display: flex;
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 10px;
-    padding: 40px 28px 34px;
-  }
-  .glow {
-    position: absolute;
-    inset: -40% -10% auto;
-    height: 260px;
-    background: radial-gradient(closest-side, rgba(159, 140, 255, 0.18), transparent),
-      radial-gradient(closest-side at 70% 60%, rgba(242, 97, 122, 0.12), transparent);
-    pointer-events: none;
-  }
-  .hero > :not(.glow) {
-    position: relative;
+    gap: var(--s2);
+    padding: var(--s10) var(--s8);
   }
   .hero-ic {
     display: grid;
     place-items: center;
-    width: 64px;
-    height: 64px;
-    border-radius: 20px;
-    background: var(--grad);
-    color: #0b0d12;
-    box-shadow: 0 16px 40px -16px rgba(242, 97, 122, 0.6);
-    margin-bottom: 6px;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--r-lg);
+    background: var(--bg-2);
+    color: var(--muted);
+    margin-bottom: var(--s2);
   }
   .hero h2 {
-    font-size: 21px;
+    font-size: var(--fs-lg);
   }
   .hero p {
-    max-width: 520px;
-    margin-bottom: 10px;
+    max-width: 480px;
+    margin-bottom: var(--s3);
   }
   .waiting {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 10px 12px 10px 16px;
-    border-radius: 12px;
-    border: 1px solid var(--line-2);
-    background: rgba(255, 255, 255, 0.03);
+    gap: var(--s3);
+    height: 40px;
+    padding: 0 var(--s1) 0 var(--s4);
+    border-radius: var(--r);
+    border: 1px solid var(--line);
+    background: var(--bg);
     color: var(--text-2);
   }
 
   .note {
     display: flex;
-    gap: 12px;
-    margin: 16px 0;
-    padding: 12px 16px;
-    border-radius: 12px;
-    background: rgba(79, 184, 232, 0.06);
-    border: 1px solid rgba(79, 184, 232, 0.18);
-    color: var(--text-2);
-    font-size: 13px;
+    gap: var(--s3);
+    margin: var(--s4) 0 var(--s6);
+    padding: 0 var(--s1);
+    color: var(--muted);
+    font-size: var(--fs-sm);
   }
   .note :global(svg) {
-    color: var(--a2);
+    color: var(--faint);
     flex: none;
-    margin-top: 1px;
+    margin-top: 2px;
   }
   .note :global(strong) {
-    color: var(--text);
+    color: var(--text-2);
   }
 
   .adv {
@@ -270,23 +257,28 @@
     width: 100%;
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 16px 20px;
+    gap: var(--s3);
+    padding: var(--s3) var(--s4);
     border: 0;
     background: transparent;
     color: var(--text);
     font: inherit;
     text-align: left;
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color var(--t-fast) var(--ease-soft);
   }
   .adv-head:hover {
-    background: rgba(255, 255, 255, 0.02);
+    background: var(--surface-2);
+  }
+  .adv-head > :global(svg) {
+    color: var(--muted);
   }
   .at {
     font-weight: 600;
   }
   .ad {
-    font-size: 13px;
+    font-size: var(--fs-sm);
     flex: 1;
     min-width: 0;
     white-space: nowrap;
@@ -294,47 +286,46 @@
     text-overflow: ellipsis;
   }
   .chev {
-    transition: transform 0.2s var(--ease);
+    transition: transform var(--t) var(--ease);
     color: var(--muted);
   }
   .chev.open {
     transform: rotate(180deg);
   }
   .adv-body {
-    padding: 4px 22px 22px;
+    padding: var(--s1) var(--s5) var(--s5);
     border-top: 1px solid var(--line);
   }
   .guide {
     list-style: none;
     counter-reset: g;
-    margin: 18px 0;
+    margin: var(--s4) 0;
     padding: 0;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px 24px;
+    gap: var(--s3) var(--s6);
   }
   .guide li {
     counter-increment: g;
     position: relative;
-    padding-left: 36px;
+    padding-left: var(--s8);
     color: var(--text-2);
-    font-size: 13.5px;
+    font-size: var(--fs-sm);
   }
   .guide li::before {
     content: counter(g);
     position: absolute;
     left: 0;
     top: 0;
-    width: 24px;
-    height: 24px;
+    width: 20px;
+    height: 20px;
     display: grid;
     place-items: center;
-    border-radius: 8px;
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--text);
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid var(--line-2);
+    border-radius: 50%;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    color: var(--text-2);
+    box-shadow: inset 0 0 0 1px var(--line-2);
   }
   .guide :global(strong) {
     color: var(--text);
@@ -353,40 +344,16 @@
   .ta-foot {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-top: 12px;
+    gap: var(--s2);
+    margin-top: var(--s3);
   }
   .small {
-    font-size: 12.5px;
+    font-size: var(--fs-sm);
   }
 
   @media (max-width: 1060px) {
     .guide {
       grid-template-columns: 1fr;
-    }
-  }
-
-  .adv-head {
-    -webkit-tap-highlight-color: transparent;
-    transition:
-      background-color var(--t-fast) var(--ease),
-      border-color var(--t-fast) var(--ease),
-      color var(--t-fast) var(--ease),
-      box-shadow var(--t) var(--ease),
-      transform var(--t) var(--ease-spring);
-  }
-  .adv-head:active:not(:disabled) {
-    transform: scale(var(--press));
-    transition-duration: 60ms;
-  }
-
-  .account .avatar {
-    animation: seal-in 0.45s var(--ease-spring) both;
-  }
-  @keyframes seal-in {
-    from {
-      transform: scale(0.6);
-      opacity: 0;
     }
   }
 </style>

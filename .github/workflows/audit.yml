@@ -1,0 +1,32 @@
+# Known-vulnerability check for Rust and npm dependencies, on every push
+# and pull request and once a week (new advisories appear without code
+# changes).
+
+name: audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: cargo audit
+        working-directory: src-tauri
+        run: |
+          cargo install cargo-audit --locked --quiet
+          cargo audit
+
+      - name: npm audit (shipped deps)
+        run: npm audit --omit=dev --audit-level=moderate

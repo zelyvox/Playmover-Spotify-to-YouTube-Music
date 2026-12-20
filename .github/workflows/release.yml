@@ -1,11 +1,13 @@
-# Builds the Windows installer, signs the updater artifacts and opens a
-# DRAFT GitHub release with latest.json (DECISIONS.md #8). Nothing is
-# published until a person reviews the draft and clicks Publish.
+# Builds the Windows installer, signs it for the updater and opens a DRAFT
+# GitHub release with latest.json (DECISIONS.md #8). Nothing is published
+# until a person reviews the draft and clicks Publish.
 #
-# Start: push a tag like v0.2.0 (it must match tauri.conf.json "version"),
-# or run it by hand from the Actions tab.
+# Start: push a tag like v0.2.0; it must match the version in
+# tauri.conf.json, package.json and Cargo.toml.
 #
-# Actions are pinned to commit SHAs (the signing key passes through them).
+# Two jobs on purpose: `build` runs every third-party build script and has
+# NO signing secrets; `sign` never checks out or installs project code and
+# is the only job that sees the key. Actions are pinned to commit SHAs.
 #
 # Secrets (repo settings → Secrets and variables → Actions):
 #   TAURI_SIGNING_PRIVATE_KEY           contents of the minisign private key
@@ -16,21 +18,36 @@ name: release
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  windows:
+  build:
     runs-on: windows-latest
     timeout-minutes: 60
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Tag matches app version
+        id: ver
+        shell: bash
+        run: |
+          want="${GITHUB_REF_NAME#v}"
+          for f in src-tauri/tauri.conf.json package.json; do
+            have=$(node -p "require('./$f').version")
+            [ "$have" = "$want" ] || { echo "::error::$f is $have, tag is $GITHUB_REF_NAME"; exit 1; }
+          done
+          grep -q "^version = \"$want\"" src-tauri/Cargo.toml || { echo "::error::Cargo.toml version differs from $GITHUB_REF_NAME"; exit 1; }
+          echo "version=$want" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -43,18 +60,7 @@ jobs:
         with:
           workspaces: src-tauri -> target
 
-      - name: Tag matches app version
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: bash
-        run: |
-          want="${GITHUB_REF_NAME#v}"
-          for f in src-tauri/tauri.conf.json package.json; do
-            have=$(node -p "require('./$f').version")
-            [ "$have" = "$want" ] || { echo "::error::$f is $have, tag is $GITHUB_REF_NAME"; exit 1; }
-          done
-          grep -q "^version = \"$want\"" src-tauri/Cargo.toml || { echo "::error::Cargo.toml version differs from $GITHUB_REF_NAME"; exit 1; }
-
-      - run: npm ci
+      - run: npm ci --ignore-scripts
 
       - name: Rust tests
         working-directory: src-tauri
@@ -63,15 +69,62 @@ jobs:
       - name: Svelte check
         run: npm run check
 
-      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
+      - name: Build installer (no signing here)
+        shell: bash
+        run: npx tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: installer
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: installer
+          path: dist
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Sign for the updater
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          tagName: v__VERSION__
-          releaseName: Nakil v__VERSION__
-          releaseBody: Windows installer below (Nakil_*_x64-setup.exe). Until code signing is set up, SmartScreen may say the publisher is unknown.
-          releaseDraft: true
-          prerelease: false
-          includeUpdaterJson: true
+        run: |
+          exe=$(ls dist/*-setup.exe)
+          npx --yes @tauri-apps/cli@2.13.1 signer sign --app-version "$VERSION" "$exe"
+          test -s "$exe.sig"
+
+      - name: Write latest.json
+        run: |
+          exe=$(ls dist/*-setup.exe); name=$(basename "$exe")
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/${name}"
+          node -e '
+            const fs = require("fs");
+            const [v, url, sigFile] = process.argv.slice(1);
+            const p = { signature: fs.readFileSync(sigFile, "utf8").trim(), url };
+            const out = { version: v, notes: "", pub_date: new Date().toISOString(),
+              platforms: { "windows-x86_64": p, "windows-x86_64-nsis": p } };
+            fs.writeFileSync("dist/latest.json", JSON.stringify(out, null, 2));
+          ' "$VERSION" "$url" "$exe.sig"
+
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "v${VERSION}" dist/*-setup.exe dist/*-setup.exe.sig dist/latest.json \
+            --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Nakil v${VERSION}" \
+            --notes "Windows installer below (*-setup.exe). Until code signing is set up, SmartScreen may say the publisher is unknown."

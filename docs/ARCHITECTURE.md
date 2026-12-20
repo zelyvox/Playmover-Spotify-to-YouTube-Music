@@ -53,6 +53,20 @@ scratch; no code is taken from other projects.
   request with a matching `state`, then closes.
 - Playlists are created PRIVATE unless the user chooses otherwise.
 - The user can disconnect each service; that deletes its keyring entries.
+- The sign-in window may only open Google/YouTube sign-in hosts (exact
+  list, regional hosts from Google's own `supported_domains`; youtube.com
+  only on its sign-in paths), cannot download, and its profile is wiped
+  when no saved session uses it. It matches no capability, so its pages
+  cannot reach any command.
+- File paths never come from the webview: open/save dialogs run in the
+  Rust commands. The webview has no dialog permission and may open only a
+  fixed list of URLs (`capabilities/default.json`).
+- Untrusted input is bounded: export files 32 MB each, 1 GB and 300 files
+  in total, read one at a time; HTTP bodies 16 MB; the PKCE listener gives
+  up after 50 connections.
+- Reports: CSV cells that a spreadsheet could run as a formula get a `'`
+  prefix; the HTML report escapes every field.
+- A sync history that cannot be read is never overwritten (read-only).
 
 ## Tauri command contract
 

@@ -25,17 +25,16 @@
 
   // --- export ---
   async function loadExport(directory: boolean) {
-    let path: string | null;
-    try {
-      path = await api.pickExport(directory, t(directory ? "src.export.pickFolderTitle" : "src.export.pickZipTitle"), t("src.export.filter"));
-    } catch (e) {
-      app.error(e, t("src.export.pickError"));
-      return;
-    }
-    if (!path) return;
+    if (loadingExport) return;
     loadingExport = true;
     try {
-      const data = await api.spotifyLoadExport(path);
+      // The dialog opens in the app core; null means the user cancelled it.
+      const data = await api.spotifyLoadExport(
+        directory,
+        t(directory ? "src.export.pickFolderTitle" : "src.export.pickZipTitle"),
+        t("src.export.filter"),
+      );
+      if (!data) return;
       app.setLibrary(data.library, "export", data.report);
       loaded(data.library);
     } catch (e) {

@@ -58,17 +58,20 @@ pub fn build_report(plays: &[Play]) -> Option<ListeningReport> {
 
     for p in plays {
         let counted = p.ms >= MIN_PLAY_MS;
-        total_ms += p.ms;
+        total_ms = total_ms.saturating_add(p.ms);
         if counted {
-            total_plays += 1;
+            total_plays = total_plays.saturating_add(1);
         }
         first = first.min(p.end);
         last = last.max(p.end);
-        by_hour[p.end.hour() as usize] += p.ms;
-        by_weekday[p.end.weekday().num_days_from_monday() as usize] += p.ms;
-        *by_month
+        let h = p.end.hour() as usize;
+        by_hour[h] = by_hour[h].saturating_add(p.ms);
+        let wd = p.end.weekday().num_days_from_monday() as usize;
+        by_weekday[wd] = by_weekday[wd].saturating_add(p.ms);
+        let month = by_month
             .entry(format!("{:04}-{:02}", p.end.year(), p.end.month()))
-            .or_default() += p.ms;
+            .or_default();
+        *month = month.saturating_add(p.ms);
 
         let key = match &p.uri {
             Some(u) if !u.is_empty() => u.clone(),
@@ -82,9 +85,9 @@ pub fn build_report(plays: &[Play]) -> Option<ListeningReport> {
             ms: 0,
             plays: 0,
         });
-        t.ms += p.ms;
+        t.ms = t.ms.saturating_add(p.ms);
         if counted {
-            t.plays += 1;
+            t.plays = t.plays.saturating_add(1);
         }
         if t.album.is_none() {
             t.album = p.album.clone();
@@ -97,9 +100,9 @@ pub fn build_report(plays: &[Play]) -> Option<ListeningReport> {
                 ms: 0,
                 plays: 0,
             });
-        a.ms += p.ms;
+        a.ms = a.ms.saturating_add(p.ms);
         if counted {
-            a.plays += 1;
+            a.plays = a.plays.saturating_add(1);
         }
     }
 
@@ -161,6 +164,20 @@ mod tests {
             end: NaiveDateTime::parse_from_str(ts, "%Y-%m-%d %H:%M").unwrap(),
             ms,
         }
+    }
+
+    #[test]
+    fn huge_values_do_not_overflow() {
+        let plays = vec![
+            play("S", "A", None, "2024-01-01 10:00", u64::MAX),
+            play("S", "A", None, "2024-01-01 11:00", u64::MAX),
+            play("S", "A", None, "2024-01-01 12:00", u64::MAX - 1),
+        ];
+        let r = build_report(&plays).unwrap();
+        assert_eq!(r.total_plays, 3);
+        assert!(r.total_minutes.is_finite() && r.total_minutes > 0.0);
+        assert_eq!(r.top_tracks[0].plays, 3);
+        assert!(r.by_hour[10].is_finite());
     }
 
     #[test]

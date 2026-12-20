@@ -159,9 +159,8 @@ function sampleLibrary(): Library {
 let spotifyStatus: SpotifyApiStatus = { loggedIn: false, clientId: null, displayName: null };
 
 
-export async function spotifyLoadExport(path: string): Promise<ExportData> {
+export async function spotifyLoadExport(_directory: boolean): Promise<ExportData | null> {
   await sleep(900);
-  if (!path) fail("invalid_input", "No file selected.");
   return { library: sampleLibrary(), report: listeningReport() };
 }
 
@@ -410,9 +409,10 @@ export async function syncStatus(playlists: Playlist[]): Promise<Record<string, 
   return out;
 }
 
-export async function saveMissingReport(path: string, rows: MissingRow[]): Promise<void> {
+export async function saveMissingReport(path: string, rows: MissingRow[]): Promise<string | null> {
   await sleep(300);
   console.info("[mock] missing report saved:", path, rows.length);
+  return `C:\\Users\\ornek\\Documents\\${path}`;
 }
 
 function listeningReport(): ListeningReport {
@@ -461,7 +461,8 @@ export async function cancelJob(jobId: string): Promise<void> {
   cancelled.add(jobId);
 }
 
-export async function saveReportCsv(path: string, _report: TransferReport): Promise<void> {
+export async function saveReportCsv(path: string, _report: TransferReport): Promise<string | null> {
   await sleep(300);
   console.info("[mock] rapor kaydedildi:", path);
+  return `C:\\Users\\ornek\\Documents\\${path}`;
 }

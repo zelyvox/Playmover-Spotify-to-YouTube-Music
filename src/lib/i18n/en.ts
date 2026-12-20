@@ -124,7 +124,6 @@ export const en: Record<keyof typeof tr, string> = {
   "src.export.pickZipTitle": "Choose your Spotify data file",
   "src.export.pickFolderTitle": "Choose your Spotify data folder",
   "src.export.filter": "Spotify data",
-  "src.export.pickError": "Could not pick the file",
   "src.export.readError": "Could not read the data export",
 
   "src.link.title": "Link",

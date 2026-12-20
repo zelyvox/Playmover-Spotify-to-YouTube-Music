@@ -56,9 +56,8 @@
   async function saveCsv() {
     if (!app.report) return;
     try {
-      const path = await api.pickSavePath(`nakil-${stamp()}.csv`, t("xfer.saveTitle"), [{ name: "CSV", extensions: ["csv"] }]);
+      const path = await api.saveReportCsv(app.report, t("xfer.saveTitle"), `nakil-${stamp()}.csv`);
       if (!path) return;
-      await api.saveReportCsv(path, app.report);
       app.toast("success", t("xfer.saved"), path);
     } catch (e) {
       app.error(e, t("xfer.saveError"));
@@ -67,12 +66,8 @@
 
   async function saveMissing() {
     try {
-      const path = await api.pickSavePath(`nakil-${t("xfer.missingFile")}-${stamp()}.html`, t("xfer.missingSaveTitle"), [
-        { name: "HTML", extensions: ["html"] },
-        { name: "CSV", extensions: ["csv"] },
-      ]);
+      const path = await api.saveMissingReport(missing, t("xfer.missingSaveTitle"), `nakil-${t("xfer.missingFile")}-${stamp()}.html`);
       if (!path) return;
-      await api.saveMissingReport(path, missing);
       app.toast("success", t("xfer.saved"), path);
     } catch (e) {
       app.error(e, t("xfer.saveError"));

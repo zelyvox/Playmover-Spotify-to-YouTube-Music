@@ -6,7 +6,6 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl as openerOpenUrl } from "@tauri-apps/plugin-opener";
 import * as mock from "./mock";
 import { t } from "./i18n/index.svelte";
@@ -59,8 +58,11 @@ async function wrapMock<T>(p: Promise<T>): Promise<T> {
 
 // --- Spotify ---------------------------------------------------------------
 
-export const spotifyLoadExport = (path: string) =>
-  isTauri ? call<ExportData>("spotify_load_export", { path }) : wrapMock(mock.spotifyLoadExport(path));
+/** Opens the file/folder dialog in the app core and reads the export; null if cancelled. */
+export const spotifyLoadExport = (directory: boolean, title: string, filterName: string) =>
+  isTauri
+    ? call<ExportData | null>("spotify_load_export", { directory, title, filterName })
+    : wrapMock(mock.spotifyLoadExport(directory));
 
 export const spotifyLoadPublic = (url: string) =>
   isTauri ? call<PublicPlaylist>("spotify_load_public", { url }) : wrapMock(mock.spotifyLoadPublic(url));
@@ -117,10 +119,11 @@ export const runTransfer = (jobId: string, plan: TransferPlan) =>
 export const cancelJob = (jobId: string) =>
   isTauri ? call<void>("cancel_job", { jobId }) : wrapMock(mock.cancelJob(jobId));
 
-export const saveReportCsv = (path: string, report: TransferReport) =>
+/** Asks where to save (dialog in the app core); returns the saved path, or null if cancelled. */
+export const saveReportCsv = (report: TransferReport, title: string, defaultName: string) =>
   isTauri
-    ? call<void>("save_report_csv", { path, report })
-    : wrapMock(mock.saveReportCsv(path, report));
+    ? call<string | null>("save_report_csv", { report, title, defaultName })
+    : wrapMock(mock.saveReportCsv(defaultName, report));
 
 /** Remember a manual pick (song) or skip (null) for the next runs. */
 export const chooseMatch = (key: string, song: YtmSong | null) =>
@@ -131,10 +134,11 @@ export const syncStatus = (playlists: Playlist[]) =>
     ? call<Record<string, SyncInfo>>("sync_status", { playlists })
     : wrapMock(mock.syncStatus(playlists));
 
-export const saveMissingReport = (path: string, rows: MissingRow[]) =>
+/** Same as saveReportCsv: dialog in the app core, HTML or CSV. */
+export const saveMissingReport = (rows: MissingRow[], title: string, defaultName: string) =>
   isTauri
-    ? call<void>("save_missing_report", { path, rows })
-    : wrapMock(mock.saveMissingReport(path, rows));
+    ? call<string | null>("save_missing_report", { rows, title, defaultName })
+    : wrapMock(mock.saveMissingReport(defaultName, rows));
 
 // --- events ----------------------------------------------------------------
 
@@ -151,29 +155,6 @@ export const onTransferProgress = (cb: (p: TransferProgress) => void) => on("tra
 // --- native helpers --------------------------------------------------------
 
 /** Pick the Spotify export: a zip file or, with `directory`, its extracted folder. */
-export async function pickExport(directory: boolean, title: string, filterName: string): Promise<string | null> {
-  if (!isTauri) {
-    await new Promise((r) => setTimeout(r, 200));
-    return directory ? "C:\\Users\\ornek\\Downloads\\Spotify Account Data" : "C:\\Users\\ornek\\Downloads\\my_spotify_data.zip";
-  }
-  const res = await openDialog({
-    multiple: false,
-    directory,
-    title,
-    filters: directory ? undefined : [{ name: filterName, extensions: ["zip"] }],
-  });
-  return typeof res === "string" ? res : null;
-}
-
-export async function pickSavePath(
-  defaultName: string,
-  title: string,
-  filters: { name: string; extensions: string[] }[],
-): Promise<string | null> {
-  if (!isTauri) return `C:\\Users\\ornek\\Documents\\${defaultName}`;
-  return saveDialog({ title, defaultPath: defaultName, filters });
-}
-
 export async function openExternal(url: string) {
   if (isTauri) return openerOpenUrl(url);
   window.open(url, "_blank", "noopener");

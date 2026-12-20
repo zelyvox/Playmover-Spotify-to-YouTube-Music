@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 use crate::matcher::track_key;
 use crate::model::{MatchStatus, Playlist, SyncInfo, YtmSong};
 
@@ -43,33 +43,62 @@ pub struct SyncData {
 pub struct Store {
     path: PathBuf,
     pub data: SyncData,
+    /// Set when the existing file could not be read or safely set aside:
+    /// saving would overwrite the user's real history, so `save` refuses.
+    read_only: bool,
 }
 
+const READ_ATTEMPTS: u32 = 3;
+const READ_RETRY_DELAY: std::time::Duration = std::time::Duration::from_millis(100);
+
 impl Store {
-    /// Load, or start empty. Only a missing file means "empty"; a file we
-    /// cannot read or parse is first copied aside as `sync.json.bak-{unix secs}`
-    /// (older backups are never overwritten).
+    /// Load, or start empty. Only a missing file means "empty". A read error
+    /// (e.g. locked by antivirus/sync) is retried; if it persists the store
+    /// starts empty but read-only so the real file is never overwritten. A file
+    /// that is read but is not valid UTF-8/JSON is first copied aside as
+    /// `sync.json.bak-{unix secs}` (older backups are never overwritten); if
+    /// that copy fails the store is read-only too.
     pub fn open(path: &Path) -> Self {
-        let data = match std::fs::read_to_string(path) {
-            Ok(s) => serde_json::from_str(&s).unwrap_or_else(|_| {
-                backup(path);
-                SyncData::default()
-            }),
+        let mut read_only = false;
+        let data = match read_with_retry(path) {
+            Ok(bytes) => match std::str::from_utf8(&bytes)
+                .ok()
+                .and_then(|s| serde_json::from_str(s).ok())
+            {
+                Some(d) => d,
+                None => {
+                    if backup(path).is_none() {
+                        read_only = true;
+                    }
+                    SyncData::default()
+                }
+            },
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => SyncData::default(),
             Err(_) => {
-                backup(path);
+                read_only = true;
                 SyncData::default()
             }
         };
         Self {
             path: path.to_path_buf(),
             data,
+            read_only,
         }
+    }
+
+    /// True when saving is disabled to protect an unreadable history file.
+    pub fn is_read_only(&self) -> bool {
+        self.read_only
     }
 
     /// Atomic save (write temp, flush it to disk, then rename).
     pub fn save(&self) -> AppResult<()> {
         use std::io::Write;
+        if self.read_only {
+            return Err(AppError::Storage(
+                "sync history could not be read; not saving to protect it".into(),
+            ));
+        }
         if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir)?;
         }
@@ -99,6 +128,20 @@ impl Store {
                 yt_playlist_id: None,
                 new_tracks: p.tracks.len() as u32,
             },
+        }
+    }
+}
+
+/// Read the file, retrying a few times on errors other than NotFound.
+fn read_with_retry(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut attempt = 1;
+    loop {
+        match std::fs::read(path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound && attempt < READ_ATTEMPTS => {
+                attempt += 1;
+                std::thread::sleep(READ_RETRY_DELAY);
+            }
+            r => return r,
         }
     }
 }
@@ -206,6 +249,37 @@ mod tests {
     }
 
     #[test]
+    fn unreadable_path_is_read_only_and_not_overwritten() {
+        // A directory where the file should be: reading fails with a non-NotFound error.
+        let dir = std::env::temp_dir().join(format!("nakil-store-ro-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("sync.json");
+        std::fs::create_dir_all(&path).unwrap();
+        let s = Store::open(&path);
+        assert!(s.is_read_only());
+        assert!(s.data.matches.is_empty());
+        let err = s.save().unwrap_err();
+        assert!(err.to_string().contains("not saving"), "{err}");
+        assert!(path.is_dir());
+        assert!(!dir.join("sync.json.tmp").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn missing_and_corrupt_files_stay_writable() {
+        let dir = std::env::temp_dir().join(format!("nakil-store-rw-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(!Store::open(&dir.join("none.json")).is_read_only());
+        let bad = dir.join("sync.json");
+        std::fs::write(&bad, "{nope").unwrap();
+        let s = Store::open(&bad);
+        assert!(!s.is_read_only());
+        s.save().unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn missing_file_is_empty_without_backup() {
         let dir = std::env::temp_dir().join(format!("nakil-store-missing-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -218,7 +292,9 @@ mod tests {
 
     #[test]
     fn unreadable_file_is_backed_up() {
-        // Not UTF-8: a read error other than NotFound.
+        // Not UTF-8: readable but unusable content, so it is backed up and the
+        // store stays writable (an I/O read error goes read-only instead, see
+        // `unreadable_path_is_read_only_and_not_overwritten`).
         let dir =
             std::env::temp_dir().join(format!("nakil-store-unreadable-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);

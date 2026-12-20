@@ -7,15 +7,14 @@
 //! The same profile lets us silently refresh rotated cookies later.
 //! We never read cookies from the user's own browsers.
 
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use regex::Regex;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use super::auth::{BrowserAuth, ORIGIN};
 use super::client::YtmClient;
+use super::google_domains::REGIONAL_SIGN_IN;
 use crate::error::{AppError, AppResult};
 use crate::model::YtmAccount;
 
@@ -33,30 +32,25 @@ static HIDDEN_SEQ: AtomicU64 = AtomicU64::new(0);
 /// Bumped by every `login` call; an older loop sees it change and stops.
 static LOGIN_SEQ: AtomicU64 = AtomicU64::new(0);
 
-/// Hosts the sign-in window may navigate to (top-level). Exact matches only.
+/// Hosts the sign-in window may navigate to (top-level), any path. Exact
+/// matches only. No host here serves pages users can fill with links.
 const ALLOWED_HOSTS: &[&str] = &[
     "music.youtube.com",
-    "www.youtube.com",
-    "youtube.com",
-    "m.youtube.com",
     "accounts.youtube.com",
     "consent.youtube.com",
     "consent.google.com",
     "accounts.google.com",
-    "myaccount.google.com",
     "gds.google.com",
 ];
 
-fn regional_sign_in() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r"^accounts\.google\.(com(\.[a-z]{2})?|co\.[a-z]{2}|[a-z]{2})$")
-            .expect("valid regex")
-    })
-}
+/// youtube.com itself is full of user content (descriptions, comments,
+/// `/redirect` links), so only its sign-in hand-off paths are allowed.
+const YOUTUBE_HOSTS: &[&str] = &["www.youtube.com", "youtube.com"];
+const YOUTUBE_PATHS: &[&str] = &["/signin", "/accounts/"];
 
 /// Navigation allow-list for the sign-in window: https on the default port,
-/// one of the exact hosts above or a regional Google sign-in host.
+/// one of the exact hosts above, a Google regional sign-in host from Google's
+/// own domain list, or a youtube.com sign-in path.
 pub(crate) fn allowed_host(url: &url::Url) -> bool {
     if url.scheme() != "https" || url.port().is_some() {
         return false;
@@ -64,7 +58,10 @@ pub(crate) fn allowed_host(url: &url::Url) -> bool {
     let Some(host) = url.host_str() else {
         return false;
     };
-    ALLOWED_HOSTS.contains(&host) || regional_sign_in().is_match(host)
+    if ALLOWED_HOSTS.contains(&host) || REGIONAL_SIGN_IN.contains(&host) {
+        return true;
+    }
+    YOUTUBE_HOSTS.contains(&host) && YOUTUBE_PATHS.iter().any(|p| url.path().starts_with(p))
 }
 
 fn hidden_label() -> String {
@@ -114,6 +111,8 @@ fn build_window(
         .user_agent(&webview_user_agent())
         // Stay on the sign-in hosts; anything else opens nowhere.
         .on_navigation(|u| u.as_str() == "about:blank" || allowed_host(u))
+        // Nothing is ever saved to disk from this window.
+        .on_download(|_, _| false)
         .build()
         .map_err(|e| AppError::Storage(format!("could not open the sign-in window ({e})")))
 }
@@ -288,18 +287,18 @@ mod tests {
     fn navigation_allow_list() {
         for u in [
             "https://music.youtube.com/",
-            "https://www.youtube.com/signin",
-            "https://youtube.com/",
-            "https://m.youtube.com/",
+            "https://www.youtube.com/signin?action_handle_signin=true",
+            "https://youtube.com/signin",
+            "https://www.youtube.com/accounts/SetSID",
             "https://accounts.youtube.com/accounts/SetSID",
             "https://consent.youtube.com/m",
             "https://consent.google.com/",
             "https://accounts.google.com/ServiceLogin",
-            "https://myaccount.google.com/",
             "https://gds.google.com/web/chip",
             "https://accounts.google.com.tr/",
             "https://accounts.google.de/",
             "https://accounts.google.co.uk/",
+            "https://accounts.google.com.br/accounts/SetSID",
         ] {
             assert!(ok(u), "{u} should be allowed");
         }
@@ -316,6 +315,16 @@ mod tests {
             "https://accounts.google.com:8443/",
             "https://lh3.googleusercontent.com/",
             "file:///C:/Windows/",
+            // Not Google's: com.de / co.at are privately registered.
+            "https://accounts.google.com.de/",
+            "https://accounts.google.co.at/",
+            "https://accounts.google.zz/",
+            // User content on youtube.com.
+            "https://www.youtube.com/redirect?q=https://evil.example/",
+            "https://www.youtube.com/watch?v=x",
+            "https://www.youtube.com/",
+            "https://m.youtube.com/",
+            "https://myaccount.google.com/",
         ] {
             assert!(!ok(u), "{u} should be blocked");
         }

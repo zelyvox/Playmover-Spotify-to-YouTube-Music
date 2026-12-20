@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use chrono::NaiveDateTime;
 use serde_json::Value;
@@ -13,7 +13,13 @@ use crate::error::{AppError, AppResult};
 use crate::model::{ExportData, Library, Playlist, Track};
 
 /// Largest single export file we read (zip entry or file in a folder).
-const MAX_FILE_BYTES: u64 = 200 * 1024 * 1024;
+/// Real files are far smaller (history comes in ~12 MB chunks); parsing
+/// JSON costs many times the file size, so this also bounds memory.
+const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
+/// All recognised files together.
+const MAX_TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
+/// Recognised files in one export.
+const MAX_FILES: usize = 300;
 /// How deep the folder walker goes below the selected folder.
 const MAX_DEPTH: usize = 8;
 
@@ -79,42 +85,99 @@ fn base_name(p: &str) -> &str {
     p.rsplit(['/', '\\']).next().unwrap_or(p)
 }
 
-/// Collect (kind, file name, bytes) of every recognised file.
-fn collect(path: &Path) -> AppResult<Vec<(Kind, String, Vec<u8>)>> {
-    let mut out = Vec::new();
+/// Where a recognised file lives; read one at a time, never all at once.
+enum Src {
+    Zip(usize),
+    File(PathBuf),
+}
+
+struct Found {
+    zip: Option<zip::ZipArchive<File>>,
+    files: Vec<(Kind, String, Src)>,
+}
+
+fn too_many() -> AppError {
+    AppError::Input(format!(
+        "the export has more than {MAX_FILES} Spotify files; it was not read"
+    ))
+}
+
+fn too_large(name: &str) -> AppError {
+    AppError::Input(format!(
+        "'{name}' in the export is larger than {} MB; it was not read",
+        MAX_FILE_BYTES / (1024 * 1024)
+    ))
+}
+
+/// List every recognised file (kind, file name, location), sorted by name.
+fn collect(path: &Path) -> AppResult<Found> {
+    let mut files = Vec::new();
+    let mut zip_archive = None;
     if path.is_dir() {
-        walk(path, 0, &mut out)?;
+        walk(path, 0, &mut files)?;
     } else if path.is_file() {
         let file = File::open(path)?;
         let mut zip = zip::ZipArchive::new(file)
             .map_err(|_| AppError::Input("the selected file is not a valid .zip archive".into()))?;
         for i in 0..zip.len() {
-            let mut entry = match zip.by_index(i) {
+            let entry = match zip.by_index(i) {
                 Ok(e) => e,
                 Err(_) => continue,
             };
-            if entry.is_dir() {
+            // Only plain files: links and folders are never read.
+            if entry.is_dir() || entry.is_symlink() {
                 continue;
             }
-            let name = entry.name().to_string();
+            let name = match entry.name() {
+                Ok(n) => n.to_string(),
+                Err(_) => continue,
+            };
             if name.starts_with("__MACOSX") {
                 continue;
             }
             let base = base_name(&name).to_string();
             if let Some(kind) = classify(&base) {
-                let buf = read_capped(&mut entry, &base)?;
-                out.push((kind, base, buf));
+                // The declared size can lie; `read_capped` still enforces the cap.
+                if entry.size() > MAX_FILE_BYTES {
+                    return Err(too_large(&base));
+                }
+                if files.len() >= MAX_FILES {
+                    return Err(too_many());
+                }
+                files.push((kind, base, Src::Zip(i)));
             }
         }
+        zip_archive = Some(zip);
     } else {
         return Err(AppError::Input("the selected path does not exist".into()));
     }
-    out.sort_by(|a, b| a.1.cmp(&b.1));
-    Ok(out)
+    files.sort_by(|a, b| a.1.cmp(&b.1));
+    Ok(Found {
+        zip: zip_archive,
+        files,
+    })
+}
+
+impl Found {
+    fn read(&mut self, name: &str, src: &Src) -> AppResult<Vec<u8>> {
+        match src {
+            Src::File(p) => read_capped(File::open(p)?, name),
+            Src::Zip(i) => {
+                let zip = self
+                    .zip
+                    .as_mut()
+                    .ok_or_else(|| AppError::Input("the export archive is not open".into()))?;
+                let entry = zip
+                    .by_index(*i)
+                    .map_err(|_| AppError::Input(format!("could not read '{name}' from the export")))?;
+                read_capped(entry, name)
+            }
+        }
+    }
 }
 
 /// Walk the folder without following links, at most `MAX_DEPTH` levels down.
-fn walk(dir: &Path, depth: usize, out: &mut Vec<(Kind, String, Vec<u8>)>) -> AppResult<()> {
+fn walk(dir: &Path, depth: usize, out: &mut Vec<(Kind, String, Src)>) -> AppResult<()> {
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
         let p = entry.path();
@@ -130,15 +193,21 @@ fn walk(dir: &Path, depth: usize, out: &mut Vec<(Kind, String, Vec<u8>)>) -> App
             && let Some(name) = p.file_name().and_then(|n| n.to_str())
             && let Some(kind) = classify(name)
         {
-            out.push((kind, name.to_string(), read_capped(File::open(&p)?, name)?));
+            if meta.len() > MAX_FILE_BYTES {
+                return Err(too_large(name));
+            }
+            if out.len() >= MAX_FILES {
+                return Err(too_many());
+            }
+            out.push((kind, name.to_string(), Src::File(p.clone())));
         }
     }
     Ok(())
 }
 
 pub fn load_export(path: &Path) -> AppResult<ExportData> {
-    let files = collect(path)?;
-    if files.is_empty() {
+    let mut found = collect(path)?;
+    if found.files.is_empty() {
         return Err(AppError::Input(
             "no Spotify export files found. Expected YourLibrary.json, Playlist1.json (Playlist*.json) \
              and/or StreamingHistory_music_*.json / Streaming_History_Audio_*.json"
@@ -151,8 +220,19 @@ pub fn load_export(path: &Path) -> AppResult<ExportData> {
     let mut extended_plays: Vec<Play> = Vec::new();
     let mut ids = PlaylistIds::default();
 
-    for (kind, name, bytes) in &files {
-        let value: Value = match serde_json::from_slice(bytes) {
+    let files = std::mem::take(&mut found.files);
+    let mut total: u64 = 0;
+    for (kind, name, src) in &files {
+        // One file in memory at a time: read, parse, drop.
+        let bytes = found.read(name, src)?;
+        total = total.saturating_add(bytes.len() as u64);
+        if total > MAX_TOTAL_BYTES {
+            return Err(AppError::Input(format!(
+                "the export is larger than {} MB in total; it was not read",
+                MAX_TOTAL_BYTES / (1024 * 1024)
+            )));
+        }
+        let value: Value = match serde_json::from_slice(&bytes) {
             Ok(v) => v,
             Err(_) => {
                 // A single broken file is not fatal, but we count it.
@@ -451,6 +531,26 @@ mod tests {
         assert_eq!(read_limited(&b"0123456789"[..], "f", 10).unwrap().len(), 10);
         let e = read_limited(&b"0123456789x"[..], "f", 10).unwrap_err();
         assert!(matches!(e, AppError::Input(m) if m.contains("larger than")));
+    }
+
+    #[test]
+    fn caps_on_file_size_and_count() {
+        let dir = std::env::temp_dir().join(format!("nakil-export-caps-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // Oversized file: refused before reading (sparse, nothing is written).
+        let big = File::create(dir.join("Playlist1.json")).unwrap();
+        big.set_len(MAX_FILE_BYTES + 1).unwrap();
+        drop(big);
+        assert!(matches!(load_export(&dir), Err(AppError::Input(_))));
+        std::fs::remove_file(dir.join("Playlist1.json")).unwrap();
+        // Too many recognised files.
+        for i in 0..=MAX_FILES {
+            std::fs::write(dir.join(format!("Playlist{i}.json")), "[]").unwrap();
+        }
+        let mut out = Vec::new();
+        assert!(matches!(walk(&dir, 0, &mut out), Err(AppError::Input(_))));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

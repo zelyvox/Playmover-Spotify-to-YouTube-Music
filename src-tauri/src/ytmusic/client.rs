@@ -17,6 +17,29 @@ const SONGS_PARAMS: &str = "EgWKAQIIAWoMEA4QChADEAQQCRAF";
 /// limit; small batches keep a failure cheap to retry.
 pub const ADD_BATCH: usize = 50;
 const MAX_TRIES: u32 = 5;
+/// Largest response body any request may read (16 MiB).
+pub(crate) const MAX_BODY: usize = 16 * 1024 * 1024;
+
+/// Accumulates body chunks and fails once the total passes `max`.
+fn push_capped(buf: &mut Vec<u8>, chunk: &[u8], max: usize) -> AppResult<()> {
+    if buf.len().saturating_add(chunk.len()) > max {
+        return Err(AppError::Parse("response too large".into()));
+    }
+    buf.extend_from_slice(chunk);
+    Ok(())
+}
+
+/// Reads a response body, refusing anything larger than `max` bytes.
+pub(crate) async fn read_capped(mut resp: reqwest::Response, max: usize) -> AppResult<Vec<u8>> {
+    if resp.content_length().is_some_and(|n| n > max as u64) {
+        return Err(AppError::Parse("response too large".into()));
+    }
+    let mut buf = Vec::new();
+    while let Some(chunk) = resp.chunk().await? {
+        push_capped(&mut buf, &chunk, max)?;
+    }
+    Ok(buf)
+}
 
 /// When a failed call may be sent again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,7 +135,8 @@ impl YtmClient {
                 Ok(resp) => {
                     let status = resp.status();
                     if status.is_success() {
-                        return Ok(resp.json::<Value>().await?);
+                        let bytes = read_capped(resp, MAX_BODY).await?;
+                        return Ok(serde_json::from_slice::<Value>(&bytes)?);
                     }
                     if status.as_u16() == 401 || status.as_u16() == 403 {
                         return Err(AppError::Auth(
@@ -414,6 +438,23 @@ pub fn parse_song(r: &Value) -> Option<YtmSong> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn push_capped_under_limit() {
+        let mut buf = Vec::new();
+        push_capped(&mut buf, b"abcd", 8).unwrap();
+        push_capped(&mut buf, b"efgh", 8).unwrap();
+        assert_eq!(buf, b"abcdefgh");
+    }
+
+    #[test]
+    fn push_capped_over_limit() {
+        let mut buf = Vec::new();
+        push_capped(&mut buf, b"abcd", 8).unwrap();
+        let err = push_capped(&mut buf, b"efghi", 8).unwrap_err();
+        assert!(matches!(err, AppError::Parse(m) if m == "response too large"));
+        assert_eq!(buf, b"abcd");
+    }
 
     fn run(text: &str) -> Value {
         json!({ "text": text })

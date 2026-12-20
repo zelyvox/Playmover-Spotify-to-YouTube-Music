@@ -14,6 +14,7 @@ use tokio::net::TcpListener;
 use crate::error::{AppError, AppResult};
 use crate::model::{Library, Playlist, SpotifyApiStatus, Track};
 use crate::secrets;
+use crate::ytmusic::client::{MAX_BODY, read_capped};
 
 pub const REDIRECT_URI: &str = "http://127.0.0.1:43821/callback";
 const LISTEN_ADDR: &str = "127.0.0.1:43821";
@@ -273,7 +274,10 @@ fn token_from_response(v: &Value, old_refresh: Option<&str>) -> AppResult<Token>
 async fn token_request(http: &reqwest::Client, form: &[(&str, &str)]) -> AppResult<Value> {
     let resp = http.post(TOKEN_URL).form(form).send().await?;
     let status = resp.status();
-    let body: Value = resp.json().await.unwrap_or(Value::Null);
+    let body: Value = match read_capped(resp, MAX_BODY).await {
+        Ok(b) => serde_json::from_slice(&b).unwrap_or(Value::Null),
+        Err(_) => Value::Null,
+    };
     if status.is_success() {
         Ok(body)
     } else if status.as_u16() == 400 || status.as_u16() == 401 {
@@ -360,7 +364,10 @@ impl<'a> Session<'a> {
                 tokio::time::sleep(Duration::from_secs(wait)).await;
                 continue;
             }
-            let body: Value = resp.json().await.unwrap_or(Value::Null);
+            let body: Value = match read_capped(resp, MAX_BODY).await {
+                Ok(b) => serde_json::from_slice(&b).unwrap_or(Value::Null),
+                Err(_) => Value::Null,
+            };
             return Ok((status, body));
         }
     }
@@ -421,14 +428,24 @@ pub async fn login(
     status(http).await
 }
 
+/// Connections served before giving up; a local process cannot keep the
+/// listener busy beyond this.
+const MAX_CONNECTIONS: usize = 50;
+const READ_TIMEOUT: Duration = Duration::from_secs(1);
+
 async fn wait_for_callback(listener: &TcpListener, expected_state: &str) -> AppResult<String> {
+    let mut served = 0usize;
     loop {
+        if served >= MAX_CONNECTIONS {
+            return Err(AppError::Auth("login timed out after 5 minutes".into()));
+        }
         let (mut sock, _) = listener
             .accept()
             .await
             .map_err(|_| AppError::Network("local login server failed".into()))?;
+        served += 1;
         let mut buf = vec![0u8; 8192];
-        let n = match tokio::time::timeout(Duration::from_secs(5), sock.read(&mut buf)).await {
+        let n = match tokio::time::timeout(READ_TIMEOUT, sock.read(&mut buf)).await {
             Ok(Ok(n)) => n,
             _ => continue,
         };
@@ -597,6 +614,31 @@ pub async fn load_library(http: &reqwest::Client) -> AppResult<Library> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[tokio::test]
+    async fn callback_gives_up_after_50_connections() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let clients = tokio::spawn(async move {
+            for _ in 0..60 {
+                // Connect and close at once: an empty request, never valid.
+                match tokio::net::TcpStream::connect(addr).await {
+                    Ok(mut s) => {
+                        let _ = s.shutdown().await;
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+        let r = tokio::time::timeout(
+            Duration::from_secs(20),
+            wait_for_callback(&listener, "state123"),
+        )
+        .await
+        .expect("must not hang");
+        assert!(matches!(r, Err(AppError::Auth(_))));
+        clients.abort();
+    }
 
     #[test]
     fn rfc7636_vector() {

@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use tauri::{AppHandle, Manager, State};
+use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::{Mutex, RwLock};
 
@@ -83,6 +84,20 @@ fn forget_ytm() -> AppResult<()> {
     secrets::delete(KEY_YTM_SOURCE)
 }
 
+/// Wipe the in-app sign-in profile when no saved session depends on it, so a
+/// half-finished or abandoned Google sign-in does not stay on disk. Never
+/// while a sign-in window is open (that one is still in use). Best effort.
+async fn wipe_unused_profile(app: &AppHandle, st: &AppState) {
+    if app.get_webview_window(ytmusic::login::LOGIN_LABEL).is_some() {
+        return;
+    }
+    let in_use = st.ytm.read().await.is_some()
+        && secrets::get(KEY_YTM_SOURCE).ok().flatten().as_deref() == Some("window");
+    if !in_use {
+        let _ = ytmusic::login::sign_out(app).await;
+    }
+}
+
 fn not_signed_in() -> AppError {
     AppError::Auth("not signed in to YouTube Music".into())
 }
@@ -126,10 +141,53 @@ async fn ytm_client(app: &AppHandle, st: &AppState) -> AppResult<(YtmClient, Ytm
 // ---------- Spotify ----------
 
 #[tauri::command]
-async fn spotify_load_export(path: String) -> AppResult<ExportData> {
-    tokio::task::spawn_blocking(move || spotify::export::load_export(std::path::Path::new(&path)))
+async fn spotify_load_export(
+    app: AppHandle,
+    directory: bool,
+    title: String,
+    filter_name: String,
+) -> AppResult<Option<ExportData>> {
+    // The path comes from a dialog opened here, never from the webview.
+    let picked = tokio::task::spawn_blocking(move || {
+        let d = app.dialog().file().set_title(title);
+        let p = if directory {
+            d.blocking_pick_folder()
+        } else {
+            d.add_filter(filter_name, &["zip"]).blocking_pick_file()
+        };
+        p.and_then(|p| p.into_path().ok())
+    })
+    .await
+    .map_err(|_| AppError::Input("the file dialog failed".into()))?;
+    let Some(path) = picked else {
+        return Ok(None);
+    };
+    tokio::task::spawn_blocking(move || spotify::export::load_export(&path))
         .await
         .map_err(|_| AppError::Parse("reading the export failed".into()))?
+        .map(Some)
+}
+
+/// Ask where to save (a dialog opened here, never a path from the webview).
+async fn pick_save_path(
+    app: AppHandle,
+    title: String,
+    default_name: String,
+    filters: &'static [(&'static str, &'static [&'static str])],
+) -> AppResult<Option<std::path::PathBuf>> {
+    tokio::task::spawn_blocking(move || {
+        let mut d = app
+            .dialog()
+            .file()
+            .set_title(title)
+            .set_file_name(default_name);
+        for (name, ext) in filters {
+            d = d.add_filter(*name, ext);
+        }
+        d.blocking_save_file().and_then(|p| p.into_path().ok())
+    })
+    .await
+    .map_err(|_| AppError::Input("the file dialog failed".into()))
 }
 
 #[tauri::command]
@@ -174,10 +232,18 @@ async fn spotify_api_logout() -> AppResult<()> {
 #[tauri::command]
 async fn ytm_login_window(app: AppHandle, st: State<'_, AppState>) -> AppResult<YtmAccount> {
     let mine = st.bump_auth();
-    let (auth, account) = ytmusic::login::login(&app, &st.http).await?;
-    let _guard = st.auth_lock.lock().await;
+    let (auth, account) = match ytmusic::login::login(&app, &st.http).await {
+        Ok(v) => v,
+        Err(e) => {
+            wipe_unused_profile(&app, &st).await;
+            return Err(e);
+        }
+    };
+    let guard = st.auth_lock.lock().await;
     // A disconnect, header connect or newer sign-in happened meanwhile: theirs wins.
     if st.auth_gen.load(Ordering::SeqCst) != mine {
+        drop(guard);
+        wipe_unused_profile(&app, &st).await;
         return Err(AppError::Cancelled);
     }
     st.bump_auth();
@@ -193,15 +259,22 @@ async fn ytm_login_cancel(app: AppHandle) -> AppResult<()> {
 }
 
 #[tauri::command]
-async fn ytm_connect(st: State<'_, AppState>, raw_headers: String) -> AppResult<YtmAccount> {
+async fn ytm_connect(
+    app: AppHandle,
+    st: State<'_, AppState>,
+    raw_headers: String,
+) -> AppResult<YtmAccount> {
     let auth = parse_raw_headers(&raw_headers)?;
-    let _guard = st.auth_lock.lock().await;
+    let guard = st.auth_lock.lock().await;
     st.bump_auth();
     let account = YtmClient::new(st.http.clone(), Some(auth.clone()))
         .account()
         .await?;
     save_ytm(&auth, "headers")?;
     *st.ytm.write().await = Some(auth);
+    drop(guard);
+    // Pasted headers replace any in-app session: clear that profile.
+    wipe_unused_profile(&app, &st).await;
     Ok(account)
 }
 
@@ -292,13 +365,32 @@ async fn cancel_job(st: State<'_, AppState>, job_id: String) -> AppResult<()> {
 }
 
 #[tauri::command]
-async fn save_report_csv(path: String, report: TransferReport) -> AppResult<()> {
-    transfer::save_report_csv(std::path::Path::new(&path), &report)
+async fn save_report_csv(
+    app: AppHandle,
+    report: TransferReport,
+    title: String,
+    default_name: String,
+) -> AppResult<Option<String>> {
+    let Some(path) = pick_save_path(app, title, default_name, &[("CSV", &["csv"])]).await? else {
+        return Ok(None);
+    };
+    transfer::save_report_csv(&path, &report)?;
+    Ok(Some(path.display().to_string()))
 }
 
 #[tauri::command]
-async fn save_missing_report(path: String, rows: Vec<MissingRow>) -> AppResult<()> {
-    transfer::save_missing_report(std::path::Path::new(&path), &rows)
+async fn save_missing_report(
+    app: AppHandle,
+    rows: Vec<MissingRow>,
+    title: String,
+    default_name: String,
+) -> AppResult<Option<String>> {
+    let filters: &[(&str, &[&str])] = &[("HTML", &["html"]), ("CSV", &["csv"])];
+    let Some(path) = pick_save_path(app, title, default_name, filters).await? else {
+        return Ok(None);
+    };
+    transfer::save_missing_report(&path, &rows)?;
+    Ok(Some(path.display().to_string()))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

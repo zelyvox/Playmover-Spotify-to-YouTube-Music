@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use crate::error::{AppError, AppResult};
 use crate::model::{Playlist, PublicPlaylist, Track};
+use crate::ytmusic::client::{MAX_BODY, read_capped};
 
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 const EMBED_CAP: usize = 100;
@@ -184,7 +185,8 @@ async fn fetch(url: &str) -> AppResult<String> {
             status.as_u16()
         )));
     }
-    Ok(resp.text().await?)
+    let bytes = read_capped(resp, MAX_BODY).await?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 pub async fn load_public(url: &str) -> AppResult<PublicPlaylist> {

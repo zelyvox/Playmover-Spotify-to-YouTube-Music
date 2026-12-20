@@ -122,7 +122,6 @@ export const tr = {
   "src.export.pickZipTitle": "Spotify veri dosyasını seç",
   "src.export.pickFolderTitle": "Spotify veri klasörünü seç",
   "src.export.filter": "Spotify verisi",
-  "src.export.pickError": "Dosya seçilemedi",
   "src.export.readError": "Veri dosyası okunamadı",
 
   "src.link.title": "Bağlantı",

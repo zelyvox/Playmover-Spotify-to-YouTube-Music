@@ -547,7 +547,11 @@ fn extension(path: &std::path::Path) -> String {
 
 /// Spreadsheet apps run a cell that starts with one of these as a formula.
 fn csv_safe(s: &str) -> Cow<'_, str> {
-    if s.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+    const TRIGGERS: [char; 10] = [
+        '=', '+', '-', '@', '\t', '\r', '\u{FF1D}', '\u{FF0B}', '\u{FF0D}', '\u{FF20}',
+    ];
+    let first = s.trim_start().chars().next();
+    if s.starts_with(TRIGGERS) || first.is_some_and(|c| TRIGGERS.contains(&c)) {
         Cow::Owned(format!("'{s}"))
     } else {
         Cow::Borrowed(s)
@@ -746,6 +750,14 @@ mod tests {
         assert_eq!(csv_safe("@SUM(A1)"), "'@SUM(A1)");
         assert_eq!(csv_safe("\tx"), "'\tx");
         assert_eq!(csv_safe("\rx"), "'\rx");
+        assert_eq!(csv_safe("  =cmd"), "'  =cmd");
+        assert_eq!(csv_safe(" \t-1"), "' \t-1");
+        assert_eq!(csv_safe("\u{FF1D}1"), "'\u{FF1D}1");
+        assert_eq!(csv_safe("\u{FF0B}1"), "'\u{FF0B}1");
+        assert_eq!(csv_safe("\u{FF0D}1"), "'\u{FF0D}1");
+        assert_eq!(csv_safe("\u{FF20}SUM"), "'\u{FF20}SUM");
+        assert_eq!(csv_safe("  \u{FF1D}x"), "'  \u{FF1D}x");
+        assert_eq!(csv_safe("   "), "   ");
         assert_eq!(csv_safe("Şarkı = 1"), "Şarkı = 1");
         assert_eq!(csv_safe(""), "");
 

@@ -1,22 +1,22 @@
 <script lang="ts">
   import { fly } from "svelte/transition";
-  import { flip } from "svelte/animate";
-  import { dur, easeOut } from "$lib/motion.svelte";
+  import { dur, easeOut, T } from "$lib/motion.svelte";
   import { app } from "$lib/state.svelte";
   import Icon from "./Icon.svelte";
   import { t } from "$lib/i18n/index.svelte";
 
   const icon = { error: "alert", success: "check", info: "info" } as const;
+  // One toast at a time: the newest replaces whatever was showing.
+  const shown = $derived(app.toasts.slice(-1));
 </script>
 
 <div class="stack" aria-live="polite" aria-relevant="additions">
-  {#each app.toasts as toast (toast.id)}
+  {#each shown as toast (toast.id)}
     <div
       class="toast {toast.tone}"
       role={toast.tone === "error" ? "alert" : "status"}
-      in:fly={{ x: 28, duration: dur(280), easing: easeOut }}
-      out:fly={{ x: 28, duration: dur(180) }}
-      animate:flip={{ duration: dur(220), easing: easeOut }}
+      in:fly={{ x: 24, duration: dur(T.slow), easing: easeOut }}
+      out:fly={{ x: 24, duration: dur(T.med) }}
     >
       <span class="ic"><Icon name={icon[toast.tone]} size={16} stroke={2.2} /></span>
       <div class="body">
@@ -33,16 +33,17 @@
 <style>
   .stack {
     position: fixed;
-    right: 20px;
-    bottom: 76px;
+    right: var(--s5);
+    bottom: 80px;
     z-index: 50;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    width: min(360px, calc(100vw - 40px));
+    display: grid;
+    align-items: end;
+    width: min(320px, calc(100vw - 40px));
     pointer-events: none;
   }
   .toast {
+    /* Outgoing and incoming toasts share one cell instead of stacking. */
+    grid-area: 1 / 1;
     pointer-events: auto;
     display: grid;
     grid-template-columns: auto 1fr auto;

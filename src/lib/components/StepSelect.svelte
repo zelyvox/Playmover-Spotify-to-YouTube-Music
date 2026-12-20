@@ -242,6 +242,9 @@
   }
 
   .list {
+    /* Left edge of the playlist name (row padding + checkbox + cover and
+       their gaps): the liked option and the preview line up under it. */
+    --name-x: calc(var(--s4) + 16px + var(--s3) + 36px + var(--s3));
     list-style: none;
     margin: 0;
     padding: 0;
@@ -334,7 +337,7 @@
     align-items: center;
     gap: var(--s2);
     flex-wrap: wrap;
-    padding: 0 var(--s4) var(--s3) 80px;
+    padding: 0 var(--s4) var(--s3) var(--name-x);
   }
   .lo-l {
     font-size: var(--fs-sm);
@@ -381,7 +384,7 @@
 
   .preview {
     border-top: 1px solid var(--line);
-    padding: var(--s2) var(--s4) var(--s3) 80px;
+    padding: var(--s2) var(--s4) var(--s3) var(--name-x);
     max-height: 300px;
     overflow-y: auto;
     background: var(--bg);
@@ -431,13 +434,4 @@
     color: var(--muted);
   }
 
-  @media (max-width: 1060px) {
-    .likedopt,
-    .preview {
-      padding-left: var(--s4);
-    }
-    .privacy {
-      width: 124px;
-    }
-  }
 </style>

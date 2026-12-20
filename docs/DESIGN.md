@@ -31,7 +31,7 @@ use the tokens, never raw colours.
 | Token | Value | Use |
 |---|---|---|
 | `--bg` | `#F4F2ED` | Main canvas |
-| `--bg-2` | `#ECE9E2` | Sidebar, recessed wells, table header |
+| `--bg-2` | `#ECE9E2` | Recessed wells, segmented controls, table header |
 | `--surface` | `#FBFAF7` | Raised: cards, inputs, menus |
 | `--surface-2` | `#F0EDE6` | Hover on surfaces, secondary button hover |
 | `--surface-3` | `#E6E2D9` | Pressed, progress track |
@@ -64,7 +64,7 @@ Same token names under `:root[data-theme="dark"]`; contrast measured on
 | `--text` | `#EFE9E2` | 15.1:1 |
 | `--text-2` | `#CFC6BD` | 10.8:1 |
 | `--muted` | `#A89E95` | 6.9:1 |
-| `--faint` | `#8F857C` | 5.0:1 |
+| `--faint` | `#9A9087` | 5.7:1 (≥4.5:1 on surface-2) |
 | `--accent` / `--on-accent` | `#B9A8FF` / `#1A1330` | 8.8:1 / 8.6:1 |
 | `--ok` / `--warn` / `--bad` / `--info` | `#6CCB98` / `#E6B566` / `#F2848A` / `#86BBEC` | ≥7.3:1 |
 
@@ -79,10 +79,12 @@ the tint uses the solid colour.
 
 ## Typography
 
-System face **Segoe UI Variable** (Text optical size for UI, Display for
-headings), installed on every supported Windows; Cascadia Mono for code and
-file names. The CSP forbids remote fonts, and in an Operate-mode desktop
-tool the native face is the familiar, trustworthy choice.
+**Instrument Sans** (chosen by the operator on 2026-12-20, replacing the
+system Segoe UI), bundled in `static/fonts/` as one variable woff2 per
+subset (latin, latin-ext for Turkish ğ ş İ; ı is in latin), weights
+400–700, SIL OFL 1.1 (`static/fonts/OFL-InstrumentSans.txt`). The CSP
+forbids remote fonts, so it must stay bundled. Segoe UI is the fallback;
+Cascadia Mono for code and file names.
 
 | Token | Size / line height | Weight | Use |
 |---|---|---|---|
@@ -90,12 +92,30 @@ tool the native face is the familiar, trustworthy choice.
 | `--fs-sm` | 13 / 18 | 400 | Secondary text, small buttons, labels |
 | `--fs-md` | 14 / 20 | 400 | Body, buttons, inputs |
 | `--fs-lg` | 16 / 22 | 600 | Section titles, dialog titles |
-| `--fs-xl` | 22 / 28 | 600 | Page title (one per screen) |
+| `--fs-xl` | 26 / 30 | 600 | Page title (one per screen, centred, -0.02em) |
 | `--fs-2xl` | 32 / 36 | 600 | Match percentage |
 | `--fs-3xl` | 48 / 48 | 600 | Listening report hours (one per app) |
 
 Headings: tracking -0.01em. Numbers in tables and counters use
 `font-variant-numeric: tabular-nums`.
+
+## Layout
+
+**Focused column** (chosen by the operator on 2026-12-20, replacing the left
+sidebar): one task on screen at a time.
+
+- **Top bar** (56px): logo and name on the left; the five steps as pills in
+  the centre, the current one filled with a sliding surface pill and an
+  accent number, finished ones with a check; on the right the listening
+  report, the version label (opens What's new) and the settings menu.
+  Account status (Spotify, YouTube Music) lives in the settings menu.
+  Under 1000px the report shows only its icon; under 860px steps other
+  than the current one show only their number.
+- **Content**: a centred column, `--col` (800px) wide, 32px from the top.
+  Page title and subtitle are centred; everything below shares the
+  column's left and right edges.
+- **Bottom bar** (64px): Back on the left, hint and the primary action on
+  the right, aligned to the same column.
 
 ## Spacing
 
@@ -110,8 +130,9 @@ section title is larger than below it (24 / 12).
 | Button | 32 high (`.sm` 28, `.lg` 40), padding 0 14 |
 | Input / select | 36 high |
 | Checkbox | 16, radius 4 |
-| Sidebar | 232 wide |
-| Bottom bar | 64 high |
+| Top bar | 56 high |
+| Content column | `--col` 800 max, 24 side padding |
+| Bottom bar | 64 high, actions aligned to the column |
 | `--r-xs` | 4 (checkbox, kbd, code) |
 | `--r-sm` | 6 (small buttons, menu items) |
 | `--r` | 8 (buttons, inputs, list rows) |
@@ -158,7 +179,7 @@ Patterns:
   scrim fades over 167 ms.
 - **Pages** slide 24px from the side the user moves towards, fully opaque,
   250 ms on `--ease-enter`; the header fades up 4px in 167 ms.
-- **Sidebar indicator** glides between steps, 250 ms on `--ease-move`.
+- **Step indicator** (the pill in the top bar) glides between steps, 250 ms on `--ease-move`.
 - **Icon micro-motion**: on hover an icon moves once and returns: arrows and
   chevrons nudge 2px where they point, external-link 1.5px up-right,
   download down (420 ms); refresh turns once (620 ms); the gear swings

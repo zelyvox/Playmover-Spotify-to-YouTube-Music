@@ -45,6 +45,7 @@
     <button class="btn primary" onclick={() => app.go(0)}><Icon name="archive" size={16} /> {t("rep.emptyCta")}</button>
   </div>
 {:else}
+  <div class="report">
   <div class="hero card">
     <div class="hl">
       <div class="period">{t("rep.period", { from: fmtDate(r.firstDate), to: fmtDate(r.lastDate) })}</div>
@@ -132,8 +133,8 @@
         labels={r.byHour.map((_, h) => String(h).padStart(2, "0"))}
         title={t("rep.byHour")}
         format={fmtMin}
-        width={380}
-        height={170}
+        width={328}
+        height={150}
         showEvery={3}
       />
     </section>
@@ -144,8 +145,8 @@
         labels={WD.map((k) => t(k))}
         title={t("rep.byWeekday")}
         format={fmtMin}
-        width={380}
-        height={170}
+        width={328}
+        height={150}
       />
     </section>
   </div>
@@ -158,12 +159,14 @@
         labels={r.byMonth.map((m) => monthLabel(m.month, multiYear))}
         title={t("rep.byMonth")}
         format={fmtMin}
-        height={120}
+        width={712}
+        height={140}
         showEvery={Math.max(1, Math.ceil(r.byMonth.length / 12))}
       />
     </section>
   {/if}
   <p class="foot faint">{t("rep.footnote")}</p>
+  </div>
 {/if}
 
 <style>
@@ -193,10 +196,12 @@
     margin-bottom: var(--s2);
   }
 
+  /* Hours on top, the four facts under a hairline: fits the ~750px column
+     without squeezing long track names. */
   .hero {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-    gap: var(--s8);
+    display: flex;
+    flex-direction: column;
+    gap: var(--s5);
     padding: var(--s6);
     margin-bottom: var(--s4);
   }
@@ -231,9 +236,8 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--s4) var(--s6);
-    align-content: center;
-    padding-left: var(--s8);
-    border-left: 1px solid var(--line);
+    padding-top: var(--s5);
+    border-top: 1px solid var(--line);
   }
   .fact {
     display: flex;
@@ -257,7 +261,7 @@
     display: flex;
     align-items: center;
     gap: var(--s3);
-    padding: var(--s3) var(--s4);
+    padding: var(--s4) var(--s5);
     margin-bottom: var(--s4);
     border-color: var(--accent-line);
     background: var(--accent-soft);
@@ -293,7 +297,7 @@
     margin-bottom: var(--s4);
   }
   .pane h3 {
-    font-size: var(--fs-md);
+    font-size: var(--fs-lg);
     margin-bottom: var(--s3);
   }
   .rank {
@@ -374,18 +378,11 @@
     font-size: var(--fs-xs);
   }
 
-  @media (max-width: 1060px) {
-    .hero {
-      grid-template-columns: 1fr;
-    }
-    .facts {
-      padding-left: 0;
-      padding-top: var(--s4);
-      border-left: 0;
-      border-top: 1px solid var(--line);
-    }
+  /* Two panes side by side only while each keeps a readable width. */
+  .report {
+    container-type: inline-size;
   }
-  @media (max-width: 860px) {
+  @container (max-width: 600px) {
     .grid2 {
       grid-template-columns: 1fr;
     }

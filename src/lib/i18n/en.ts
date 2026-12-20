@@ -47,6 +47,7 @@ export const en: Record<keyof typeof tr, string> = {
   "head.match.sub": "Each song is searched on YouTube Music. Review the ones we are unsure about.",
   "head.transfer": "Transfer",
   "head.transfer.sub": "Review the plan and start; the playlists are created in your account.",
+  "head.transfer.subDone": "Your playlists are in YouTube Music. Anything missing is listed below.",
 
   "next.source": "Continue to YouTube Music",
   "next.target": "Continue to selection",
@@ -68,6 +69,7 @@ export const en: Record<keyof typeof tr, string> = {
   "side.demoHint": "Running in a browser; the data shown is sample data.",
 
   "settings.title": "Settings",
+  "settings.accounts": "Accounts",
   "settings.theme": "Appearance",
   "settings.theme.system": "System",
   "settings.theme.light": "Light",
@@ -121,6 +123,8 @@ export const en: Record<keyof typeof tr, string> = {
   // --- source ---
   "src.modesLabel": "Source type",
   "src.ready": "Library ready",
+  "src.otherSource": "Choose another source",
+  "src.hideSources": "Hide source options",
   "src.readySource": "Source: {source}",
   "src.loaded.toast": "Library loaded",
   "src.loaded.toastBody": "{liked} liked songs, {lists} playlists.",

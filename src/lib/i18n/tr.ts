@@ -45,6 +45,7 @@ export const tr = {
   "head.match.sub": "Her şarkı YouTube Music'te aranıyor. Emin olmadıklarımızı sen gözden geçir.",
   "head.transfer": "Aktarım",
   "head.transfer.sub": "Planı gözden geçir, başlat; listeler hesabında oluşsun.",
+  "head.transfer.subDone": "Listelerin YouTube Music hesabında. Eksik kalanlar aşağıda.",
 
   "next.source": "YouTube Music'e geç",
   "next.target": "Seçime geç",
@@ -66,6 +67,7 @@ export const tr = {
   "side.demoHint": "Tarayıcıda çalışıyor; gösterilen veriler örnek.",
 
   "settings.title": "Ayarlar",
+  "settings.accounts": "Hesaplar",
   "settings.theme": "Görünüm",
   "settings.theme.system": "Sistem",
   "settings.theme.light": "Açık",
@@ -119,6 +121,8 @@ export const tr = {
   // --- kaynak ---
   "src.modesLabel": "Kaynak türü",
   "src.ready": "Kitaplık hazır",
+  "src.otherSource": "Başka bir kaynak seç",
+  "src.hideSources": "Kaynak seçeneklerini gizle",
   "src.readySource": "Kaynak: {source}",
   "src.loaded.toast": "Kitaplık yüklendi",
   "src.loaded.toastBody": "{liked} beğenilen şarkı, {lists} çalma listesi.",

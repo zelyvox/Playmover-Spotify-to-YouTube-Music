@@ -51,6 +51,16 @@
     }
   }
 
+  // The primary action lives in the footer (+page.svelte); offer it while
+  // the plan is on screen and has something to move.
+  $effect(() => {
+    if (app.report || app.transferring || !plan.items.length || updater.status === "downloading") return;
+    app.startTransfer = start;
+    return () => {
+      if (app.startTransfer === start) app.startTransfer = null;
+    };
+  });
+
   async function cancel() {
     if (!app.transferJobId) return;
     try {
@@ -138,13 +148,6 @@
         <li class="muted empty">{t("xfer.nothing")}</li>
       {/each}
     </ul>
-    <div class="pf">
-      <div class="spacer"></div>
-      <button class="btn primary" onclick={start} disabled={!plan.items.length || updater.status === "downloading"}>
-        {t("xfer.start")}
-        <Icon name="arrowRight" size={16} stroke={2.2} />
-      </button>
-    </div>
   </div>
 {:else}
   {#if app.report}
@@ -180,8 +183,13 @@
             </span>
           </div>
           {#if it.playlistId}
-            <button class="btn sm" onclick={() => api.openExternal(`https://music.youtube.com/playlist?list=${it.playlistId}`)}>
-              {t("xfer.open")} <Icon name="external" size={14} />
+            <button
+              class="btn sm ghost icon-only"
+              aria-label={t("xfer.open")}
+              title={t("xfer.open")}
+              onclick={() => api.openExternal(`https://music.youtube.com/playlist?list=${it.playlistId}`)}
+            >
+              <Icon name="external" size={14} />
             </button>
           {/if}
         </div>
@@ -260,7 +268,15 @@
     margin-bottom: var(--s4);
   }
   .plan {
-    padding: var(--s4) var(--s5) 0;
+    padding: var(--s4) var(--s5) var(--s1);
+  }
+  ul.items .it:last-child {
+    border-bottom: 0;
+  }
+  .icon-only {
+    width: 28px;
+    padding: 0;
+    flex: none;
   }
   .ph h3,
   .mh h3 {
@@ -363,15 +379,6 @@
     gap: var(--s3);
     padding: var(--s3) 0;
   }
-  /* The start button stays in reach however long the plan is. */
-  .plan .pf {
-    position: sticky;
-    bottom: 0;
-    margin: 0 calc(-1 * var(--s5));
-    padding: var(--s3) var(--s5);
-    background: var(--surface);
-    border-radius: 0 0 var(--r-lg) var(--r-lg);
-  }
   .items.card .pf {
     border-top: 1px solid var(--line);
   }
@@ -447,7 +454,7 @@
   }
 
   .done {
-    padding: var(--s5);
+    padding: var(--s4) var(--s5);
   }
   .dh {
     display: flex;
@@ -483,7 +490,7 @@
   }
 
   .missing {
-    padding: var(--s5);
+    padding: var(--s4) var(--s5);
     scroll-margin-top: var(--s4);
   }
   .mh {

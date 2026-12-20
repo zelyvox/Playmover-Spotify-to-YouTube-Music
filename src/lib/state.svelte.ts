@@ -88,6 +88,9 @@ class AppState {
   report = $state<TransferReport | null>(null);
   transferJobId = $state<string | null>(null);
   transferProgress = $state<Record<string, { done: number; total: number; message: string }>>({});
+  /** Set by the transfer step while its plan can start; the footer's primary
+   * action calls it so every step keeps its main action in the same place. */
+  startTransfer = $state<(() => void) | null>(null);
 
   toasts = $state<Toast[]>([]);
   #toastSeq = 0;

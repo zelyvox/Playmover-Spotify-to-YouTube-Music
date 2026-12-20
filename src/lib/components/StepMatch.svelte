@@ -5,7 +5,7 @@
   import { app, trackKey, errMessage } from "$lib/state.svelte";
   import * as api from "$lib/api";
   import { updater } from "$lib/updater.svelte";
-  import { t, num, type Key } from "$lib/i18n/index.svelte";
+  import { t, num, i18n, type Key } from "$lib/i18n/index.svelte";
   import type { MatchResult, YtmSong } from "$lib/types";
   import Icon from "./Icon.svelte";
 
@@ -92,6 +92,8 @@
   const total = $derived(app.matchRows.length);
   const ready = $derived(total - counts.pending);
   const pct = $derived(total ? Math.round((ready / total) * 100) : 0);
+  // Turkish puts the sign first (%92); Intl knows each locale's order.
+  const pctFmt = $derived(new Intl.NumberFormat(i18n.tag, { style: "percent", maximumFractionDigits: 0 }));
 
   const TABS: { id: Filter; k: Key; n: () => number }[] = [
     { id: "all", k: "match.tab.all", n: () => total },
@@ -158,9 +160,9 @@
     <div>
       <div class="big">
         {#if app.matching}
-          <span>{num(Math.round(progress * 100))}%</span>
+          <span>{pctFmt.format(progress)}</span>
         {:else}
-          <span>{pct}%</span>
+          <span>{pctFmt.format(pct / 100)}</span>
         {/if}
       </div>
       <div class="muted">
@@ -245,21 +247,28 @@
       </span>
       <span class="cell st" role="cell">
         <span class="pill {PILL[row.eff].cls}">{t(PILL[row.eff].k)}</span>
-        {#if r && (row.eff === "matched" || row.eff === "uncertain")}
-          <span class="conf">{Math.round(r.confidence * 100)}%</span>
+        {#if r && (row.eff === "matched" || row.eff === "uncertain" || r.cached)}
+          <span class="stm">
+            {#if row.eff === "matched" || row.eff === "uncertain"}
+              <span class="conf">{pctFmt.format(r.confidence)}</span>
+            {/if}
+            {#if r.cached}<span class="cached" title={t("match.cachedHint")}>{t("match.cached")}</span>{/if}
+          </span>
         {/if}
-        {#if r?.cached}<span class="cached" title={t("match.cachedHint")}>{t("match.cached")}</span>{/if}
       </span>
       <span class="cell act" role="cell">
         {#if r}
           <button
-            class="btn sm"
-            class:ghost={row.eff === "matched" || row.eff === "chosen"}
+            class="btn sm ghost"
             onclick={() => toggle(row.key, r)}
             aria-expanded={openKey === row.key}
             disabled={app.matching}
           >
-            {row.eff === "uncertain" || row.eff === "not_found" ? t("match.review") : t("match.change")}
+            {openKey === row.key
+              ? t("common.close")
+              : row.eff === "uncertain" || row.eff === "not_found"
+                ? t("match.review")
+                : t("match.change")}
           </button>
         {/if}
       </span>
@@ -341,7 +350,7 @@
   }
   .prog {
     padding: var(--s4) var(--s5) var(--s5);
-    margin-bottom: var(--s5);
+    margin-bottom: var(--s6);
   }
   .ph {
     display: flex;
@@ -454,14 +463,17 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* Sized for the ~750px column: the two title columns share what is left
+     after the fixed index, arrow, status and action columns. */
   .table {
+    --idx-w: 28px;
     overflow: hidden;
   }
   .tr {
     display: grid;
-    grid-template-columns: 36px minmax(0, 1fr) 20px minmax(0, 1fr) 196px 88px;
+    grid-template-columns: var(--idx-w) minmax(0, 1fr) 14px minmax(0, 1fr) 120px 84px;
     align-items: center;
-    gap: var(--s3);
+    gap: var(--s2);
     padding: var(--s2) var(--s4);
     border-bottom: 1px solid var(--line);
   }
@@ -509,11 +521,17 @@
   .arrow {
     color: var(--faint);
   }
+  /* Pill on top, confidence and cache note under it: every row keeps the
+     same two-line height as the title cells. */
   .st {
-    flex-direction: row;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .stm {
+    display: flex;
+    gap: var(--s2);
+    line-height: 16px;
+    white-space: nowrap;
   }
   .conf {
     font-size: var(--fs-xs);
@@ -527,6 +545,9 @@
   }
   .act {
     align-items: flex-end;
+  }
+  .act .btn {
+    min-width: 72px;
   }
   .shimmer {
     display: block;
@@ -546,15 +567,16 @@
     }
   }
 
+  /* Starts under the Spotify title; candidates, then a custom search. */
   .fix {
-    padding: var(--s4) var(--s5) var(--s4) 64px;
+    padding: var(--s4) var(--s4) var(--s4) calc(var(--s4) + var(--idx-w) + var(--s2));
     border-bottom: 1px solid var(--line);
     background: var(--bg);
   }
   .fix-cols {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--s6);
+    display: flex;
+    flex-direction: column;
+    gap: var(--s4);
   }
   .fx-h {
     font-size: var(--fs-sm);
@@ -568,7 +590,10 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--s1);
+  }
+  /* One list, hairlines between items; no box per candidate. */
+  .cands li + li {
+    border-top: 1px solid var(--line);
   }
   .sform + .cands {
     margin-top: var(--s2);
@@ -577,11 +602,11 @@
     width: 100%;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: var(--s2) 10px;
-    border-radius: var(--r);
-    border: 1px solid var(--line);
-    background: var(--surface);
+    gap: var(--s3);
+    padding: var(--s2);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
     color: var(--text);
     font: inherit;
     text-align: left;
@@ -589,7 +614,6 @@
     -webkit-tap-highlight-color: transparent;
     transition:
       background-color var(--t-fast) var(--ease-soft),
-      border-color var(--t-fast) var(--ease-soft),
       transform var(--t) var(--ease);
   }
   .cand:active {
@@ -597,11 +621,14 @@
     transition-duration: 60ms;
   }
   .cand:hover {
-    border-color: var(--line-2);
+    background: var(--hover);
   }
   .cand.sel {
-    border-color: var(--accent-line);
     background: var(--accent-soft);
+  }
+  .cand:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
   }
   .radio {
     flex: none;
@@ -647,19 +674,4 @@
     justify-content: center;
   }
 
-  @media (max-width: 1060px) {
-    .tr {
-      grid-template-columns: 32px minmax(0, 1fr) 16px minmax(0, 1fr) 150px 84px;
-      gap: var(--s2);
-    }
-    .conf {
-      display: none;
-    }
-    .fix {
-      padding-left: var(--s5);
-    }
-    .fix-cols {
-      grid-template-columns: 1fr;
-    }
-  }
 </style>

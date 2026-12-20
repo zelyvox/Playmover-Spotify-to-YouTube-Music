@@ -65,10 +65,10 @@
     return fly(node, { y: 4, duration: dur(T.med), easing: easeOut });
   }
 
-  // A single highlight slides between sidebar steps instead of each step
-  // switching its own background.
+  // A single pill slides between the steps in the top bar instead of each
+  // step switching its own background.
   let navEl: HTMLElement | undefined = $state();
-  let ind = $state({ y: 0, h: 0, on: false });
+  let ind = $state({ x: 0, w: 0, on: false });
   let indReady = $state(false);
   function placeIndicator() {
     const el = navEl?.querySelector<HTMLElement>(".step.active");
@@ -76,7 +76,19 @@
       ind.on = false;
       return;
     }
-    ind = { y: el.offsetTop, h: el.offsetHeight, on: true };
+    ind = { x: el.offsetLeft, w: el.offsetWidth, on: true };
+  }
+  // Labels collapse on narrow windows; keep the pill under the current step.
+  $effect(() => {
+    const list = navEl?.querySelector(".steps");
+    if (!list || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => placeIndicator());
+    ro.observe(list);
+    return () => ro.disconnect();
+  });
+  function showView(v: "wizard" | "report") {
+    app.view = v;
+    main?.scrollTo({ top: 0 });
   }
   $effect(() => {
     void app.view;
@@ -153,7 +165,7 @@
 </script>
 
 <div class="shell">
-  <aside class="side">
+  <header class="top">
     <div class="brand">
       <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
         <defs>
@@ -175,10 +187,7 @@
           stroke-linejoin="round"
         />
       </svg>
-      <div>
-        <div class="name">Nakil</div>
-        <div class="tag">{t("app.tagline")}</div>
-      </div>
+      <span class="name">Nakil</span>
     </div>
 
     <nav aria-label={t("nav.steps")} bind:this={navEl}>
@@ -186,8 +195,8 @@
         class="ind"
         class:on={ind.on}
         class:ready={indReady}
-        style:height="{ind.h}px"
-        style:transform="translateY({ind.y}px)"
+        style:width="{ind.w}px"
+        style:transform="translateX({ind.x}px)"
         aria-hidden="true"
       ></div>
       <ol class="steps">
@@ -201,153 +210,139 @@
               class:done
               disabled={!enabled || (busy && app.step !== i)}
               aria-current={app.view === "wizard" && app.step === i ? "step" : undefined}
+              title={t(s.hint)}
               onclick={() => goto(i)}
             >
               <span class="dot">
                 {#if done}
-                  <Icon name="check" size={13} stroke={2.6} />
+                  <Icon name="check" size={11} stroke={3} />
                 {:else}
                   {i + 1}
                 {/if}
               </span>
-              <span class="txt">
-                <span class="l">{t(s.label)}</span>
-                <span class="h">{t(s.hint)}</span>
-              </span>
+              <span class="l">{t(s.label)}</span>
             </button>
           </li>
         {/each}
       </ol>
-      <div class="sep" role="presentation"></div>
-      <button
-        class="step extra"
-        class:active={app.view === "report"}
-        aria-current={app.view === "report" ? "page" : undefined}
-        disabled={busy}
-        onclick={() => (app.view = "report")}
-      >
-        <span class="dot"><Icon name="chart" size={14} /></span>
-        <span class="txt">
-          <span class="l">{t("nav.report")}</span>
-          <span class="h">{app.listening ? t("nav.report.ready") : t("nav.report.hint")}</span>
-        </span>
-      </button>
     </nav>
 
-    <UpdateBanner {busy} />
-
-    <div class="status">
-      <div class="conn" class:on={!!app.library}>
-        <span class="led"></span>
-        <div class="cw">
-          <div class="ct">Spotify</div>
-          <div class="cs" title={app.library ? spotifyLine : undefined}>
-            {#if app.library}
-              {spotifyLine}
-            {:else}
-              {t("side.noSource")}
-            {/if}
-          </div>
-        </div>
-      </div>
-      <div class="conn" class:on={!!app.ytm}>
-        <span class="led"></span>
-        <div class="cw">
-          <div class="ct">YouTube Music</div>
-          <div class="cs">{app.ytm ? (app.ytm.name ?? app.ytm.handle ?? t("side.connected")) : t("side.notConnected")}</div>
-        </div>
-      </div>
-      <div class="sfoot">
-        {#if !api.isTauri}
-          <span class="demo" title={t("side.demoHint")}>{t("side.demo")}</span>
-        {/if}
-        <div class="spacer"></div>
-        <button class="ver" onclick={() => whatsNew.show()} aria-label={t("wn.open")} title={t("wn.open")}>
-          v{whatsNew.version}
+    <div class="tools">
+      <button
+        class="tool"
+        class:on={app.view === "report"}
+        aria-current={app.view === "report" ? "page" : undefined}
+        disabled={busy}
+        title={app.listening ? t("nav.report.ready") : t("nav.report.hint")}
+        onclick={() => showView("report")}
+      >
+        <Icon name="chart" size={15} />
+        <span>{t("nav.report")}</span>
+      </button>
+      <button class="ver" onclick={() => whatsNew.show()} aria-label={t("wn.open")} title={t("wn.open")}>
+        v{whatsNew.version}
+      </button>
+      <div class="settings" bind:this={settingsEl}>
+        <button
+          class="btn sm ghost icon"
+          onclick={() => (settingsOpen = !settingsOpen)}
+          aria-expanded={settingsOpen}
+          aria-haspopup="true"
+          aria-label={t("settings.title")}
+          title={t("settings.title")}
+        >
+          <Icon name="gear" size={17} />
         </button>
-        <div class="settings" bind:this={settingsEl}>
-          <button
-            class="btn sm ghost icon"
-            onclick={() => (settingsOpen = !settingsOpen)}
-            aria-expanded={settingsOpen}
-            aria-haspopup="true"
-            aria-label={t("settings.title")}
-            title={t("settings.title")}
-          >
-            <Icon name="gear" size={17} />
-          </button>
-          {#if settingsOpen}
-            <div class="menu" role="group" aria-label={t("settings.title")} in:popIn out:popOut>
-              <div class="mh"><Icon name="globe" size={14} /> {t("settings.language")}</div>
-              {#each LOCALES as l (l.id)}
+        {#if settingsOpen}
+          <div class="menu" role="group" aria-label={t("settings.title")} in:popIn out:popOut>
+            <div class="mh"><Icon name="user" size={14} /> {t("settings.accounts")}</div>
+            <div class="acct">
+              <span class="led" class:on={!!app.library}></span>
+              <div class="cw">
+                <div class="ct">Spotify</div>
+                <div class="cs">{app.library ? spotifyLine : t("side.noSource")}</div>
+              </div>
+            </div>
+            <div class="acct">
+              <span class="led" class:on={!!app.ytm}></span>
+              <div class="cw">
+                <div class="ct">YouTube Music</div>
+                <div class="cs">{app.ytm ? (app.ytm.name ?? app.ytm.handle ?? t("side.connected")) : t("side.notConnected")}</div>
+              </div>
+            </div>
+            <div class="msep" role="presentation"></div>
+            <div class="mh"><Icon name="globe" size={14} /> {t("settings.language")}</div>
+            {#each LOCALES as l (l.id)}
+              <button
+                class="mi"
+                class:on={i18n.locale === l.id}
+                aria-pressed={i18n.locale === l.id}
+                onclick={() => {
+                  i18n.set(l.id);
+                  settingsOpen = false;
+                }}
+              >
+                {l.label}
+                {#if i18n.locale === l.id}<Icon name="check" size={14} stroke={2.4} />{/if}
+              </button>
+            {/each}
+            <div class="msep" role="presentation"></div>
+            <div class="mh"><Icon name="moon" size={14} /> {t("settings.theme")}</div>
+            <div class="seg3" role="radiogroup" aria-label={t("settings.theme")}>
+              {#each THEMES as th (th.id)}
                 <button
-                  class="mi"
-                  class:on={i18n.locale === l.id}
-                  aria-pressed={i18n.locale === l.id}
-                  onclick={() => {
-                    i18n.set(l.id);
-                    settingsOpen = false;
-                  }}
+                  class="s3"
+                  class:on={theme.pref === th.id}
+                  role="radio"
+                  aria-checked={theme.pref === th.id}
+                  onclick={() => theme.set(th.id)}
                 >
-                  {l.label}
-                  {#if i18n.locale === l.id}<Icon name="check" size={14} stroke={2.4} />{/if}
+                  {t(th.k)}
                 </button>
               {/each}
-              <div class="msep" role="presentation"></div>
-              <div class="mh"><Icon name="moon" size={14} /> {t("settings.theme")}</div>
-              <div class="seg3" role="radiogroup" aria-label={t("settings.theme")}>
-                {#each THEMES as th (th.id)}
-                  <button
-                    class="s3"
-                    class:on={theme.pref === th.id}
-                    role="radio"
-                    aria-checked={theme.pref === th.id}
-                    onclick={() => theme.set(th.id)}
-                  >
-                    {t(th.k)}
-                  </button>
-                {/each}
-              </div>
-              {#if api.isTauri}
-                <div class="msep" role="presentation"></div>
-                <div class="mh"><Icon name="refresh" size={14} /> {t("upd.title")}</div>
-                <button
-                  class="mi"
-                  disabled={updater.status === "checking" || updater.status === "downloading"}
-                  onclick={() => {
-                    if (updater.version && updater.status === "available") updater.dismissed = false;
-                    else void updater.check(true);
-                  }}
-                >
-                  {updater.version && updater.status === "available" ? t("upd.available", { v: updater.version }) : t("upd.check")}
-                </button>
-                <div class="mnote" aria-live="polite">
-                  {updLine || (updater.current ? t("upd.current", { v: updater.current }) : "")}
-                </div>
-              {/if}
             </div>
-          {/if}
-        </div>
+            {#if api.isTauri}
+              <div class="msep" role="presentation"></div>
+              <div class="mh"><Icon name="refresh" size={14} /> {t("upd.title")}</div>
+              <button
+                class="mi"
+                disabled={updater.status === "checking" || updater.status === "downloading"}
+                onclick={() => {
+                  if (updater.version && updater.status === "available") updater.dismissed = false;
+                  else void updater.check(true);
+                }}
+              >
+                {updater.version && updater.status === "available" ? t("upd.available", { v: updater.version }) : t("upd.check")}
+              </button>
+              <div class="mnote" aria-live="polite">
+                {updLine || (updater.current ? t("upd.current", { v: updater.current }) : "")}
+              </div>
+            {:else}
+              <div class="msep" role="presentation"></div>
+              <div class="mnote demo" title={t("side.demoHint")}>{t("side.demo")}</div>
+            {/if}
+          </div>
+        {/if}
       </div>
     </div>
-  </aside>
+  </header>
 
-  <section class="main">
-    <header class="head">
-      {#key app.view + app.step}
-        <div in:headIn>
-          {#if app.view === "report"}
-            <h1>{t("rep.title")}</h1>
-            <p class="sub">{t("rep.sub")}</p>
-          {:else}
-            <h1>{t(HEAD[app.step].title)}</h1>
-            <p class="sub">{t(HEAD[app.step].sub)}</p>
-          {/if}
-        </div>
-      {/key}
-    </header>
-
-    <div class="content" bind:this={main}>
+  <div class="content" bind:this={main}>
+    <div class="col">
+      <UpdateBanner {busy} />
+      <header class="head">
+        {#key app.view + app.step}
+          <div in:headIn>
+            {#if app.view === "report"}
+              <h1>{t("rep.title")}</h1>
+              <p class="sub">{t("rep.sub")}</p>
+            {:else}
+              <h1>{t(HEAD[app.step].title)}</h1>
+              <p class="sub">{t(app.step === 4 && app.report ? "head.transfer.subDone" : HEAD[app.step].sub)}</p>
+            {/if}
+          </div>
+        {/key}
+      </header>
       {#key app.view + app.step}
         <div class="page" in:pageIn>
           {#if app.view === "report"}
@@ -366,16 +361,16 @@
         </div>
       {/key}
     </div>
+  </div>
 
-    {#if app.view === "report"}
-      <footer class="foot">
-        <button class="btn ghost" onclick={() => (app.view = "wizard")}>
+  <footer class="foot">
+    <div class="col fr">
+      {#if app.view === "report"}
+        <button class="btn ghost" onclick={() => showView("wizard")}>
           <Icon name="arrowLeft" size={16} /> {t("rep.back")}
         </button>
-      </footer>
-    {:else}
-      <footer class="foot">
-        <button class="btn ghost" onclick={() => goto(app.step - 1)} disabled={app.step === 0 || busy}>
+      {:else}
+        <button class="btn ghost" class:gone={app.step === 0} onclick={() => goto(app.step - 1)} disabled={app.step === 0 || busy}>
           <Icon name="arrowLeft" size={16} /> {t("common.back")}
         </button>
         <div class="spacer"></div>
@@ -385,10 +380,19 @@
             {nextLabel}
             <Icon name="arrowRight" size={16} stroke={2.2} />
           </button>
+        {:else if app.startTransfer && !app.report && !app.transferring}
+          <button class="btn primary" onclick={() => app.startTransfer?.()} disabled={updater.status === "downloading"}>
+            {t("xfer.start")}
+            <Icon name="arrowRight" size={16} stroke={2.2} />
+          </button>
+        {:else if app.report && app.listening}
+          <button class="btn" onclick={() => showView("report")}>
+            <Icon name="chart" size={16} /> {t("nav.report")}
+          </button>
         {/if}
-      </footer>
-    {/if}
-  </section>
+      {/if}
+    </div>
+  </footer>
 </div>
 
 <svelte:window onclick={onWindowClick} onkeydown={onWindowKey} onresize={placeIndicator} />
@@ -399,42 +403,35 @@
 <style>
   .shell {
     display: grid;
-    grid-template-columns: 232px minmax(0, 1fr);
+    grid-template-rows: 56px minmax(0, 1fr) 64px;
     height: 100vh;
   }
 
-  /* --- sidebar --- */
-  .side {
-    display: flex;
-    flex-direction: column;
-    gap: var(--s6);
-    padding: var(--s5) var(--s3) var(--s3);
-    background: var(--bg-2);
-    border-right: 1px solid var(--line);
-    min-height: 0;
-    overflow-y: auto;
+  /* --- top bar --- */
+  .top {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: var(--s4);
+    padding: 0 var(--s4);
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
   }
   .brand {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 0 var(--s2);
   }
   .logo {
-    width: 32px;
-    height: 32px;
+    width: 26px;
+    height: 26px;
     flex: none;
   }
   .name {
     font-family: var(--font-display);
     font-weight: 700;
     font-size: var(--fs-lg);
-    letter-spacing: -0.01em;
-    line-height: 1.2;
-  }
-  .tag {
-    font-size: var(--fs-xs);
-    color: var(--muted);
+    letter-spacing: -0.02em;
   }
 
   nav {
@@ -443,9 +440,9 @@
   .ind {
     position: absolute;
     top: 0;
+    bottom: 0;
     left: 0;
-    right: 0;
-    border-radius: var(--r);
+    border-radius: 999px;
     background: var(--surface);
     box-shadow: 0 0 0 1px var(--line), var(--shadow-xs);
     opacity: 0;
@@ -458,7 +455,7 @@
   .ind.ready {
     transition:
       transform var(--t-slow) var(--ease-move),
-      height var(--t-slow) var(--ease-move),
+      width var(--t-slow) var(--ease-move),
       opacity var(--t) var(--ease);
   }
   .steps {
@@ -466,21 +463,22 @@
     margin: 0;
     padding: 0;
     display: flex;
-    flex-direction: column;
     gap: 2px;
   }
   .step {
-    width: 100%;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: var(--s2);
+    gap: var(--s2);
+    height: 32px;
+    padding: 0 var(--s3) 0 6px;
     border: 0;
-    border-radius: var(--r);
+    border-radius: 999px;
     background: transparent;
-    color: var(--text-2);
+    color: var(--muted);
     font: inherit;
-    text-align: left;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    white-space: nowrap;
     cursor: pointer;
     position: relative;
     z-index: 1;
@@ -492,9 +490,10 @@
   }
   .step:hover:not(:disabled):not(.active) {
     background: var(--hover);
+    color: var(--text);
   }
   .step:active:not(:disabled) {
-    transform: scale(0.98);
+    transform: scale(0.97);
     transition-duration: 60ms;
   }
   .step:disabled {
@@ -503,19 +502,22 @@
   }
   .step.active {
     color: var(--text);
+    font-weight: 600;
+  }
+  .step.done {
+    color: var(--text-2);
   }
   .dot {
     display: grid;
     place-items: center;
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
     flex: none;
     border-radius: 50%;
-    font-size: var(--fs-xs);
+    font-size: 11px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     box-shadow: inset 0 0 0 1.5px var(--line-2);
-    color: inherit;
     transition:
       background-color var(--t) var(--ease),
       box-shadow var(--t) var(--ease),
@@ -528,82 +530,55 @@
   }
   .step.done .dot {
     box-shadow: none;
-    color: var(--ok);
     background: var(--ok-soft);
-  }
-  .txt {
-    display: flex;
-    flex-direction: column;
-    line-height: 1.25;
-    min-width: 0;
-  }
-  .l {
-    font-weight: 600;
-    font-size: var(--fs-md);
-  }
-  .h {
-    font-size: var(--fs-xs);
-    color: var(--muted);
-  }
-  .step:disabled .h {
-    color: var(--faint);
+    color: var(--ok);
   }
 
-  .status {
-    margin-top: auto;
-    display: flex;
-    flex-direction: column;
-    gap: var(--s1);
-    padding-top: var(--s3);
-    border-top: 1px solid var(--line);
-  }
-  .conn {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    padding: 6px var(--s2);
-  }
-  .cw {
-    min-width: 0;
-  }
-  .led {
-    width: 8px;
-    height: 8px;
-    margin-top: 6px;
-    border-radius: 50%;
-    background: transparent;
-    box-shadow: inset 0 0 0 1.5px var(--faint);
-    flex: none;
-    transition:
-      background-color var(--t-slow) var(--ease),
-      box-shadow var(--t-slow) var(--ease);
-  }
-  .conn.on .led {
-    background: var(--ok);
-    box-shadow: none;
-  }
-  .ct {
-    font-size: var(--fs-sm);
-    font-weight: 600;
-  }
-  .cs {
-    font-size: var(--fs-xs);
-    color: var(--muted);
-    overflow: hidden;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    font-variant-numeric: tabular-nums;
-  }
-  .sfoot {
+  .tools {
     display: flex;
     align-items: center;
-    gap: var(--s2);
-    padding: var(--s1) 0 0 var(--s1);
+    justify-content: flex-end;
+    gap: var(--s1);
+  }
+  .tool {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color var(--t-fast) var(--ease-soft),
+      color var(--t-fast) var(--ease-soft),
+      transform var(--t) var(--ease);
+  }
+  .tool:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--text);
+  }
+  .tool:active:not(:disabled) {
+    transform: scale(0.97);
+    transition-duration: 60ms;
+  }
+  .tool.on {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .tool:disabled {
+    color: var(--faint);
+    cursor: default;
   }
   .ver {
-    height: 22px;
+    height: 28px;
     padding: 0 var(--s2);
     border: 0;
     border-radius: var(--r-sm);
@@ -618,10 +593,6 @@
     background: var(--hover);
     color: var(--text-2);
   }
-  .demo {
-    font-size: var(--fs-xs);
-    color: var(--warn);
-  }
   .settings {
     position: relative;
   }
@@ -631,16 +602,16 @@
   }
   .menu {
     position: absolute;
-    bottom: calc(100% + 6px);
+    top: calc(100% + 12px);
     right: 0;
     z-index: 40;
-    min-width: 192px;
+    width: 244px;
     padding: var(--s1);
     border-radius: var(--r-lg);
     background: var(--surface);
     border: 1px solid var(--line);
     box-shadow: var(--shadow-pop);
-    transform-origin: bottom right;
+    transform-origin: top right;
   }
   .mh {
     display: flex;
@@ -650,6 +621,36 @@
     font-size: var(--fs-xs);
     font-weight: 600;
     color: var(--muted);
+  }
+  .acct {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: var(--s1) var(--s2);
+  }
+  .cw {
+    min-width: 0;
+  }
+  .led {
+    width: 8px;
+    height: 8px;
+    margin-top: 6px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1.5px var(--faint);
+    flex: none;
+  }
+  .led.on {
+    background: var(--ok);
+    box-shadow: none;
+  }
+  .ct {
+    font-size: var(--fs-sm);
+    font-weight: 600;
+  }
+  .cs {
+    font-size: var(--fs-xs);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
   }
   .mi {
     width: 100%;
@@ -718,7 +719,7 @@
   }
   .msep {
     height: 1px;
-    margin: var(--s1) var(--s1);
+    margin: var(--s1);
     background: var(--line);
   }
   .mnote {
@@ -726,68 +727,76 @@
     font-size: var(--fs-xs);
     color: var(--muted);
   }
-  .sep {
-    height: 1px;
-    margin: var(--s3) var(--s2);
-    background: var(--line);
+  .mnote.demo {
+    color: var(--warn);
   }
 
-  /* --- main --- */
-  .main {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
+  /* --- centred column --- */
+  .content {
     min-height: 0;
+    overflow-y: auto;
+    scrollbar-gutter: stable both-edges;
+  }
+  .col {
+    width: 100%;
+    max-width: var(--col);
+    margin: 0 auto;
+    padding: 0 var(--s6);
+  }
+  .content .col {
+    padding-top: var(--s8);
+    padding-bottom: var(--s10);
   }
   .head {
-    padding: var(--s8) var(--s8) var(--s5);
+    text-align: center;
+    margin-bottom: var(--s8);
   }
   h1 {
     font-size: var(--fs-xl);
-    line-height: 28px;
+    line-height: 30px;
+    letter-spacing: -0.02em;
   }
   .sub {
-    margin-top: var(--s1);
+    margin: var(--s2) auto 0;
     color: var(--muted);
-    max-width: 680px;
+    max-width: 520px;
+    text-wrap: balance;
   }
-  .content {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 0 var(--s8) var(--s8);
-    scrollbar-gutter: stable;
-  }
-  .page {
-    max-width: 960px;
-  }
+
   .foot {
     display: flex;
     align-items: center;
-    gap: var(--s3);
-    height: 64px;
-    flex: none;
-    padding: 0 var(--s8);
     border-top: 1px solid var(--line);
     background: var(--bg);
   }
+  .fr {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+  }
   .spacer {
     flex: 1;
+  }
+  .gone {
+    visibility: hidden;
   }
   .hint {
     font-size: var(--fs-sm);
     color: var(--muted);
   }
 
+  /* Narrow window: the active step keeps its label, the others show numbers. */
   @media (max-width: 1000px) {
-    .shell {
-      grid-template-columns: 216px minmax(0, 1fr);
+    .tool span {
+      display: none;
     }
-    .head,
-    .content,
-    .foot {
-      padding-left: var(--s6);
-      padding-right: var(--s6);
+  }
+  @media (max-width: 860px) {
+    .step:not(.active) .l {
+      display: none;
+    }
+    .step:not(.active) {
+      padding-right: 6px;
     }
   }
 </style>

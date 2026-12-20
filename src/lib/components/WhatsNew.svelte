@@ -91,10 +91,12 @@
         </div>
       </div>
 
-      <div class="counts">
-        <span class="count fix"><span class="n">{fixes.length}</span>{t("wn.fixes")}</span>
-        <span class="count feat"><span class="n">{features.length}</span>{t("wn.features")}</span>
-      </div>
+      {#if fixes.length || features.length}
+        <div class="counts">
+          {#if fixes.length}<span class="count"><span class="n">{fixes.length}</span>{t("wn.fixes")}</span>{/if}
+          {#if features.length}<span class="count"><span class="n">{features.length}</span>{t("wn.features")}</span>{/if}
+        </div>
+      {/if}
 
       <div class="body">
         {#if features.length}
@@ -225,6 +227,8 @@
     border-radius: 999px;
     font-size: var(--fs-xs);
     font-weight: 500;
+    color: var(--text-2);
+    background: var(--surface-2);
   }
   .n {
     display: grid;
@@ -235,21 +239,8 @@
     border-radius: 999px;
     font-variant-numeric: tabular-nums;
     font-weight: 600;
-    color: var(--surface);
-  }
-  .count.fix {
-    color: var(--ok);
-    background: var(--ok-soft);
-  }
-  .count.fix .n {
-    background: var(--ok);
-  }
-  .count.feat {
-    color: var(--accent);
-    background: var(--accent-soft);
-  }
-  .count.feat .n {
-    background: var(--accent);
+    color: var(--text);
+    background: var(--line-2);
   }
 
   .body {

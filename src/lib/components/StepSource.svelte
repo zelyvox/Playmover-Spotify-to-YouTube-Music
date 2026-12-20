@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { fade, fly, slide } from "svelte/transition";
-  import { dur, easeOut } from "$lib/motion.svelte";
+  import { dur, easeOut, T } from "$lib/motion.svelte";
   import Num from "./Num.svelte";
   import { app, errMessage, type SourceKind } from "$lib/state.svelte";
   import * as api from "$lib/api";
@@ -21,8 +21,12 @@
 
   let mode = $state<Mode>("export");
   let loadingExport = $state(false);
+  // Once a library is loaded the source options fold away behind a text
+  // button. Links stay open: people add several, one after another.
+  let showModes = $state(false);
 
   function loaded(lib: { liked: unknown[]; playlists: unknown[] }) {
+    showModes = false;
     app.toast("success", t("src.loaded.toast"), t("src.loaded.toastBody", { liked: lib.liked.length, lists: lib.playlists.length }));
   }
 
@@ -146,6 +150,8 @@
   }
 
   const lib = $derived(app.library);
+  const canFold = $derived(!!lib && app.source !== "link");
+  const modesOpen = $derived(!canFold || showModes);
   const SOURCE_LABEL: Record<Exclude<SourceKind, "">, Key> = {
     export: "src.export.title",
     link: "src.link.title",
@@ -165,7 +171,7 @@
 </script>
 
 {#if lib}
-  <div class="summary card" transition:slide={{ duration: dur(240), easing: easeOut }}>
+  <div class="summary card" class:folds={canFold} transition:slide={{ duration: dur(240), easing: easeOut }}>
     <div class="sum-head">
       <div class="okmark"><Icon name="check" size={16} stroke={2.6} /></div>
       <div>
@@ -215,6 +221,15 @@
   </div>
 {/if}
 
+{#if canFold}
+  <button class="btn sm ghost other" aria-expanded={modesOpen} aria-controls="source-modes" onclick={() => (showModes = !showModes)}>
+    <span class="chev" class:up={modesOpen}><Icon name="chevronDown" size={14} /></span>
+    {modesOpen ? t("src.hideSources") : t("src.otherSource")}
+  </button>
+{/if}
+
+{#if modesOpen}
+<div id="source-modes" transition:slide={{ duration: dur(T.med), easing: easeOut }}>
 <div class="modes" role="tablist" aria-label={t("src.modesLabel")} tabindex="-1" onkeydown={onTabKey}>
   {#each MODES as m (m.id)}
     <button
@@ -234,7 +249,7 @@
           {#if m.need}<Icon name="info" size={11} stroke={2.4} />{/if}{t(m.badge)}
         </span>
       </span>
-      <span class="md">{t(m.desc)}</span>
+      <span class="sr-only">{t(m.desc)}</span>
     </button>
   {/each}
 </div>
@@ -401,11 +416,26 @@
   </div>
   {/key}
 </div>
+</div>
+{/if}
 
 <style>
   .summary {
     padding: var(--s4) var(--s5);
     margin-bottom: var(--s6);
+  }
+  .summary.folds {
+    margin-bottom: var(--s3);
+  }
+  .other {
+    margin: 0 0 var(--s6) calc(-1 * var(--s2));
+  }
+  .chev {
+    display: grid;
+    transition: transform var(--t) var(--ease);
+  }
+  .chev.up {
+    transform: rotate(180deg);
   }
   .sum-head {
     display: flex;
@@ -490,12 +520,12 @@
   .modes:focus {
     outline: none;
   }
+  /* Three compact cards in one row of the ~750px column. The longer
+     description stays for screen readers; the badge carries the gist. */
   .mode {
     display: grid;
-    grid-template-columns: auto 1fr;
-    grid-template-rows: auto auto;
+    grid-template-columns: auto minmax(0, 1fr);
     column-gap: var(--s3);
-    row-gap: 2px;
     align-items: center;
     text-align: left;
     padding: var(--s3) var(--s4);
@@ -524,7 +554,6 @@
     box-shadow: 0 0 0 1px var(--accent);
   }
   .mi {
-    grid-row: span 2;
     display: grid;
     place-items: center;
     width: 32px;
@@ -542,20 +571,18 @@
   }
   .mt {
     display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 2px var(--s2);
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
     font-weight: 600;
     font-size: var(--fs-md);
     min-width: 0;
   }
   .mtt {
+    max-width: 100%;
     white-space: nowrap;
-  }
-  .md {
-    font-size: var(--fs-sm);
-    color: var(--muted);
-    line-height: 1.35;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .badge {
     display: inline-flex;
@@ -575,22 +602,19 @@
     cursor: help;
   }
 
-  .panel {
-    padding-top: var(--s2);
-  }
   .panel h3 {
     font-size: var(--fs-lg);
     margin-bottom: var(--s3);
   }
   .lead {
-    margin: -4px 0 var(--s4);
+    margin: calc(-1 * var(--s1)) 0 var(--s4);
     max-width: 640px;
   }
+  /* Guide first, drop zone under it: one vertical reading line. */
   .cols {
-    display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    gap: var(--s8);
-    align-items: stretch;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s6);
   }
   .guide {
     list-style: none;
@@ -894,23 +918,4 @@
     font-size: var(--fs-sm);
   }
 
-  @media (max-width: 1060px) {
-    .cols {
-      grid-template-columns: 1fr;
-    }
-    .md {
-      display: none;
-    }
-    .mt {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 2px;
-    }
-    .mode {
-      grid-template-rows: auto;
-    }
-    .mi {
-      grid-row: auto;
-    }
-  }
 </style>

@@ -436,22 +436,25 @@ pub async fn login(
     status(http).await
 }
 
-/// Connections served before giving up; a local process cannot keep the
-/// listener busy beyond this.
-const MAX_CONNECTIONS: usize = 50;
+/// `/callback` requests with a wrong or missing `state` accepted before
+/// giving up. Only those count: empty connections and other paths cannot
+/// end the login (LOGIN_TIMEOUT bounds them), so a page or local process
+/// poking the port cannot make a real login fail early.
+const MAX_BAD_CALLBACKS: usize = 50;
 const READ_TIMEOUT: Duration = Duration::from_secs(1);
 
 async fn wait_for_callback(listener: &TcpListener, expected_state: &str) -> AppResult<String> {
-    let mut served = 0usize;
+    let mut bad_callbacks = 0usize;
     loop {
-        if served >= MAX_CONNECTIONS {
-            return Err(AppError::Auth("login timed out after 5 minutes".into()));
+        if bad_callbacks >= MAX_BAD_CALLBACKS {
+            return Err(AppError::Auth(
+                "too many invalid login callbacks on port 43821; try again".into(),
+            ));
         }
         let (mut sock, _) = listener
             .accept()
             .await
             .map_err(|_| AppError::Network("local login server failed".into()))?;
-        served += 1;
         let mut buf = vec![0u8; 8192];
         let n = match tokio::time::timeout(READ_TIMEOUT, sock.read(&mut buf)).await {
             Ok(Ok(n)) => n,
@@ -472,7 +475,11 @@ async fn wait_for_callback(listener: &TcpListener, expected_state: &str) -> AppR
         let _ = sock.shutdown().await;
         match verdict {
             // Not for us, or not from this login attempt: keep waiting.
-            Verdict::NotOurs | Verdict::BadState => continue,
+            Verdict::NotOurs => continue,
+            Verdict::BadState => {
+                bad_callbacks += 1;
+                continue;
+            }
             Verdict::Failed(e) if e == "access_denied" => {
                 return Err(AppError::Auth("you declined access on Spotify".into()));
             }
@@ -673,19 +680,45 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    async fn send(addr: std::net::SocketAddr, req: &str) {
+        if let Ok(mut s) = tokio::net::TcpStream::connect(addr).await {
+            let _ = s.write_all(req.as_bytes()).await;
+            let mut sink = Vec::new();
+            let _ = s.read_to_end(&mut sink).await;
+        }
+    }
+
     #[tokio::test]
-    async fn callback_gives_up_after_50_connections() {
+    async fn callback_ignores_noise_then_takes_the_code() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let clients = tokio::spawn(async move {
             for _ in 0..60 {
-                // Connect and close at once: an empty request, never valid.
-                match tokio::net::TcpStream::connect(addr).await {
-                    Ok(mut s) => {
-                        let _ = s.shutdown().await;
-                    }
-                    Err(_) => break,
+                // Connect and close at once: an empty request.
+                if let Ok(mut s) = tokio::net::TcpStream::connect(addr).await {
+                    let _ = s.shutdown().await;
                 }
+            }
+            send(addr, "GET /favicon.ico HTTP/1.1\r\n\r\n").await;
+            send(addr, "GET /callback?code=ok&state=state123 HTTP/1.1\r\n\r\n").await;
+        });
+        let r = tokio::time::timeout(
+            Duration::from_secs(20),
+            wait_for_callback(&listener, "state123"),
+        )
+        .await
+        .expect("must not hang");
+        assert_eq!(r.unwrap(), "ok");
+        clients.abort();
+    }
+
+    #[tokio::test]
+    async fn callback_gives_up_after_50_bad_states() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let clients = tokio::spawn(async move {
+            for _ in 0..60 {
+                send(addr, "GET /callback?code=x&state=wrong HTTP/1.1\r\n\r\n").await;
             }
         });
         let r = tokio::time::timeout(

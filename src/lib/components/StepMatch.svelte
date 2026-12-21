@@ -12,6 +12,7 @@
   import type { MatchResult, Track, YtmSong } from "$lib/types";
   import { Eta, etaText } from "$lib/eta.svelte";
   import Icon from "./Icon.svelte";
+  import { fx } from "$lib/fx.svelte";
 
   type Filter = "all" | "matched" | "uncertain" | "not_found" | "review";
   let filter = $state<Filter>("all");
@@ -172,6 +173,12 @@
   function choose(key: string, r: MatchResult, s: YtmSong | null) {
     const was = rows.find((x) => x.key === key)?.eff;
     const next = was === "uncertain" || was === "not_found" ? nextToReview(key) : null;
+    // A confirmed song throws a few notes from the button that confirmed it
+    // (or its row, when a key did it). Measured before the row re-renders.
+    if (s) {
+      const btn = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
+      fx.burst("ok", btn ?? document.querySelector(`.row[data-k="${CSS.escape(key)}"]`));
+    }
     app.decisions[key] = s;
     api.chooseMatch(r.key, s).catch((e) => app.error(e, t("match.rememberError")));
     // Reviewing walks on to the next row that needs it.
@@ -417,7 +424,10 @@
               <span class="c-conf">
                 {#if r && (row.eff === "matched" || row.eff === "uncertain")}
                   <span class="cv">{pctFmt.format(r.confidence)}</span>
-                  <span class="cb"><span class={row.eff} style:width="{Math.round(r.confidence * 100)}%"></span></span>
+                  {const lit = $derived(Math.round(r.confidence * 5))}
+                  <span class={["cb", row.eff]} aria-hidden="true">
+                    {#each { length: 5 } as _, b (b)}<span class={{ on: b < lit }}></span>{/each}
+                  </span>
                 {/if}
               </span>
               <span class="c-st">
@@ -606,7 +616,8 @@
     grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr);
     border: 1px solid var(--line);
     border-radius: var(--r-lg);
-    background: var(--surface);
+    background: var(--surface-glass);
+    backdrop-filter: var(--glass-blur);
     overflow: hidden;
   }
   .tile {
@@ -712,7 +723,8 @@
     min-height: 0;
     border: 1px solid var(--line);
     border-radius: var(--r-lg);
-    background: var(--surface);
+    background: var(--surface-glass);
+    backdrop-filter: var(--glass-blur);
   }
   .table {
     display: grid;
@@ -820,22 +832,40 @@
     font-variant-numeric: tabular-nums;
     color: var(--text-2);
   }
+  /* Equalizer-style meter: five rising bars, lit by confidence (one per
+     20 %), in the row's status colour. Fixed 24×14 box. */
   .cb {
-    flex: 1;
-    height: 3px;
-    border-radius: 99px;
-    background: var(--line);
-    overflow: hidden;
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 14px;
+    flex: none;
   }
   .cb span {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
+    width: 3px;
+    border-radius: 1px;
+    background: var(--line-2);
+    transition: background-color var(--t) var(--ease-soft);
   }
-  .cb .matched {
+  .cb span:nth-child(1) {
+    height: 36%;
+  }
+  .cb span:nth-child(2) {
+    height: 52%;
+  }
+  .cb span:nth-child(3) {
+    height: 68%;
+  }
+  .cb span:nth-child(4) {
+    height: 84%;
+  }
+  .cb span:nth-child(5) {
+    height: 100%;
+  }
+  .cb.matched .on {
     background: var(--ok);
   }
-  .cb .uncertain {
+  .cb.uncertain .on {
     background: var(--warn);
   }
   .c-st {

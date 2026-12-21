@@ -410,7 +410,8 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
     border: 1px solid var(--line);
     border-radius: var(--r-lg);
-    background: var(--surface);
+    background: var(--surface-glass);
+    backdrop-filter: var(--glass-blur);
     overflow: hidden;
   }
   .tile {
@@ -488,7 +489,8 @@
     min-height: 0;
     border: 1px solid var(--line);
     border-radius: var(--r-lg);
-    background: var(--surface);
+    background: var(--surface-glass);
+    backdrop-filter: var(--glass-blur);
   }
   .table {
     display: grid;

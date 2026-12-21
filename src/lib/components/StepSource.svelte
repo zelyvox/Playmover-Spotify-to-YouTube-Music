@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { fade, fly, slide } from "svelte/transition";
+  import { fx } from "$lib/fx.svelte";
   import { dur, easeOut, T } from "$lib/motion.svelte";
   import Num from "./Num.svelte";
   import { app, errMessage, type SourceKind } from "$lib/state.svelte";
@@ -26,9 +27,14 @@
   // button. Links stay open: people add several, one after another.
   let showModes = $state(false);
 
+  let tilesEl: HTMLElement | undefined = $state();
+
   function loaded(lib: { liked: unknown[]; playlists: unknown[] }) {
     showModes = false;
     app.toast("success", t("src.loaded.toast"), t("src.loaded.toastBody", { liked: lib.liked.length, lists: lib.playlists.length }));
+    // The library arrives with a burst of music from its summary tiles
+    // (rendered on the next tick; the window centre if they are not there).
+    void tick().then(() => fx.burst("load", tilesEl));
   }
 
   // --- export ---
@@ -261,7 +267,7 @@
         <Icon name="trash" size={15} /> {t("common.clear")}
       </button>
     </div>
-    <div class="tiles">
+    <div class="tiles" bind:this={tilesEl}>
       <div class="tile">
         <span class="tl1"><span class="dot" style:background="var(--c1)"></span>{t("src.tile.liked")}</span>
         <span class="big"><Num value={lib.liked.length} /></span>
@@ -675,7 +681,8 @@
     grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
     border: 1px solid var(--line);
     border-radius: var(--r-lg);
-    background: var(--surface);
+    background: var(--surface-glass);
+    backdrop-filter: var(--glass-blur);
     overflow: hidden;
   }
   .tile {
@@ -759,7 +766,8 @@
     flex-direction: column;
     border: 1px solid var(--line);
     border-radius: var(--r-lg);
-    background: var(--surface);
+    background: var(--surface-glass);
+    backdrop-filter: var(--glass-blur);
     overflow: hidden;
     margin-bottom: var(--s5);
   }
@@ -869,7 +877,8 @@
   .group {
     border: 1px solid var(--line);
     border-radius: var(--r-lg);
-    background: var(--surface);
+    background: var(--surface-glass);
+    backdrop-filter: var(--glass-blur);
     overflow: hidden;
   }
   .srow {

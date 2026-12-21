@@ -4,7 +4,7 @@
   // a side pane (tips, then overall progress, then the missing report).
   import { fly, fade } from "svelte/transition";
   import { untrack } from "svelte";
-  import { dur, stagger, easeOut, T } from "$lib/motion.svelte";
+  import { dur, stagger, easeOut, T, motion } from "$lib/motion.svelte";
   import { Eta, etaText } from "$lib/eta.svelte";
   import { app } from "$lib/state.svelte";
   import * as api from "$lib/api";
@@ -13,6 +13,7 @@
   import type { MissingRow, PlanItem, Privacy } from "$lib/types";
   import Icon from "./Icon.svelte";
   import Num from "./Num.svelte";
+  import TransferStage from "./TransferStage.svelte";
 
   const plan = $derived(app.buildPlan());
   const totalSongs = $derived(plan.items.reduce((n, i) => n + i.videoIds.length, 0));
@@ -32,6 +33,20 @@
     PUBLIC: "privacy.public",
   };
 
+  // Transfer stage: shown while a job runs, and for a short settle after a
+  // finished (not cancelled, not failed) run.
+  let stageFinal = $state<number | null>(null);
+  let settleTimer: ReturnType<typeof setTimeout> | null = null;
+  function endSettle() {
+    if (settleTimer) clearTimeout(settleTimer);
+    settleTimer = null;
+    stageFinal = null;
+  }
+  $effect(() => () => {
+    if (settleTimer) clearTimeout(settleTimer);
+  });
+  const showStage = $derived(app.transferring || stageFinal !== null);
+
   async function start() {
     const p = app.buildPlan();
     // An update install closes the app; never start a job under it.
@@ -40,6 +55,7 @@
     app.transferJobId = jobId;
     app.transferProgress = {};
     app.report = null;
+    endSettle();
     const un = await api.onTransferProgress((e) => {
       if (e.jobId !== jobId) return;
       app.transferProgress[e.item] = { done: e.done, total: e.total, message: e.message };
@@ -48,7 +64,12 @@
       app.report = await api.runTransfer(jobId, p);
       const added = app.report.items.reduce((n, i) => n + i.added, 0);
       if (app.report.cancelled) app.toast("info", t("xfer.cancelledToast"), t("xfer.addedSoFar", { n: added }));
-      else app.toast("success", t("xfer.doneToast"), t("xfer.addedSoFar", { n: added }));
+      else {
+        app.toast("success", t("xfer.doneToast"), t("xfer.addedSoFar", { n: added }));
+        // The stage stays a moment to land the last songs, then folds away.
+        stageFinal = added;
+        settleTimer = setTimeout(endSettle, motion.reduced ? 1400 : 2600);
+      }
     } catch (e) {
       app.error(e, t("xfer.error"));
     } finally {
@@ -250,6 +271,21 @@
           <button class="btn sm danger" onclick={cancel}><Icon name="stop" size={13} /> {t("common.cancel")}</button>
         {/if}
       </div>
+
+      {#if showStage}
+        <TransferStage
+          items={plan.items}
+          done={overall.done}
+          all={overall.all}
+          final={stageFinal}
+          curName={current?.it.name ?? null}
+          curKind={current?.it.kind ?? null}
+          curStatus={current ? (MSG[current.p.message] ? t(MSG[current.p.message]) : current.p.message) : t("xfer.queued")}
+          pct={pctNum}
+          {pctFirst}
+          etaLine={etaText(eta.remaining)}
+        />
+      {/if}
 
       <div class="cols" role="presentation">
         <span></span>
@@ -552,8 +588,8 @@
     background: var(--surface);
   }
   .table {
-    display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
     overflow: hidden;
     --cols: 28px minmax(0, 1.5fr) minmax(0, 0.8fr) 84px 168px minmax(150px, 1fr) 32px;
   }
@@ -614,6 +650,7 @@
     font-size: var(--fs-sm);
   }
   .tbody {
+    flex: 1 1 0;
     overflow-y: auto;
     min-height: 0;
     padding-bottom: var(--s2);
@@ -716,7 +753,7 @@
     border-radius: inherit;
     background: var(--accent);
     overflow: hidden;
-    transition: width 0.6s var(--ease);
+    transition: width 0.25s var(--ease);
   }
   .fill.ok {
     background: var(--ok);

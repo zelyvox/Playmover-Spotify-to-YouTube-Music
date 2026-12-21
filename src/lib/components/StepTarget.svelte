@@ -177,7 +177,8 @@
   .group {
     border: 1px solid var(--line);
     border-radius: var(--r-lg);
-    background: var(--surface);
+    background: var(--surface-glass);
+    backdrop-filter: var(--glass-blur);
     overflow: hidden;
   }
   .group > :global(* + *) {

@@ -15,6 +15,9 @@
   import UpdateBanner from "$lib/components/UpdateBanner.svelte";
   import UpdateScreen from "$lib/components/UpdateScreen.svelte";
   import WhatsNew from "$lib/components/WhatsNew.svelte";
+  import MusicField from "$lib/components/MusicField.svelte";
+  import Eq from "$lib/components/Eq.svelte";
+  import { fx } from "$lib/fx.svelte";
   import { whatsNew } from "$lib/whatsnew.svelte";
   import { theme, type ThemePref } from "$lib/theme.svelte";
   const THEMES: { id: ThemePref; k: Key }[] = [
@@ -207,6 +210,10 @@
       : t("side.spotifyStat", { liked: likedCount, lists: plCount }),
   );
   const busy = $derived(app.matching || app.transferring);
+  // The music field flows a little faster while a long job runs.
+  $effect(() => {
+    fx.busy = app.matching || app.transferring;
+  });
 
   function isDone(i: number) {
     if (i === app.step) return false;
@@ -215,11 +222,13 @@
   }
 </script>
 
+<MusicField />
+
 <div class="shell">
   <!-- Title row (Argus): brand, a centred search, the tools. -->
   <header class="title">
     <div class="brand">
-      <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
+      <svg class={["logo", { busy }]} viewBox="0 0 40 40" aria-hidden="true">
         <defs>
           <linearGradient id="nakil-lg" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stop-color="#3ed49b" />
@@ -229,8 +238,9 @@
           </linearGradient>
         </defs>
         <rect width="40" height="40" rx="10" fill="url(#nakil-lg)" />
-        <circle cx="12" cy="20" r="4.2" fill="#1a1a1a" />
+        <circle class="lg-dot" cx="12" cy="20" r="4.2" fill="#1a1a1a" />
         <path
+          class="lg-arrow"
           d="M18 20h10m-4.6-4.8L28.2 20l-4.8 4.8"
           fill="none"
           stroke="#1a1a1a"
@@ -443,6 +453,12 @@
       {#if app.ytm}<span class="cm">{app.ytm.name ?? app.ytm.handle ?? t("side.connected")}</span>{/if}
     </span>
     {#if !api.isTauri}<span class="chip demo" title={t("side.demoHint")}>{t("side.demo")}</span>{/if}
+    {#if busy}
+      <span class="chip live" role="status" in:popIn out:popOut>
+        <Eq active size={12} />
+        {t(app.transferring ? "shell.transferring" : "shell.matching")}
+      </span>
+    {/if}
 
     <div class="spacer"></div>
 
@@ -512,7 +528,11 @@
     display: grid;
     grid-template-rows: 52px 40px minmax(0, 1fr) 48px;
     height: 100vh;
-    background: var(--bg);
+    /* The window colour comes from body; the music field (MusicField,
+       z-index 0) shows between the panes. */
+    position: relative;
+    z-index: 1;
+    background: transparent;
   }
 
   /* --- title row --- */
@@ -532,6 +552,43 @@
     width: 22px;
     height: 22px;
     flex: none;
+  }
+  /* The mark breathes while a job runs: the dot (Spotify side) pulses and the
+     arrow nudges towards YouTube. Hovering the brand plays it once. */
+  .logo :is(.lg-dot, .lg-arrow) {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .logo.busy .lg-dot {
+    animation: lg-pulse 1.4s var(--ease-soft) infinite;
+  }
+  .logo.busy .lg-arrow {
+    animation: lg-nudge 1.4s var(--ease-soft) infinite;
+  }
+  .brand:hover .logo:not(.busy) .lg-dot {
+    animation: lg-pulse 700ms var(--ease-soft);
+  }
+  .brand:hover .logo:not(.busy) .lg-arrow {
+    animation: lg-nudge 700ms var(--ease-soft);
+  }
+  @keyframes lg-pulse {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    40% {
+      transform: scale(0.72);
+    }
+  }
+  @keyframes lg-nudge {
+    0%,
+    30%,
+    100% {
+      transform: translateX(0);
+    }
+    65% {
+      transform: translateX(2.4px);
+    }
   }
   .name {
     font-size: var(--fs-md);
@@ -951,6 +1008,11 @@
   }
   .chip.demo {
     color: var(--warn);
+  }
+  .chip.live {
+    color: var(--accent);
+    border-color: var(--accent-line);
+    background: linear-gradient(var(--accent-soft), var(--accent-soft)) var(--surface);
   }
   .spacer {
     flex: 1;

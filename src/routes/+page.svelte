@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { fly } from "svelte/transition";
+  import { fade, fly } from "svelte/transition";
   import { dur, easeEnter, easeOut, popIn, popOut, T } from "$lib/motion.svelte";
   import { app, STEPS } from "$lib/state.svelte";
   import * as api from "$lib/api";
@@ -41,7 +41,10 @@
     if (settingsOpen && settingsEl && !settingsEl.contains(e.target as Node)) settingsOpen = false;
   }
   function onWindowKey(e: KeyboardEvent) {
-    if (e.key === "Escape") settingsOpen = false;
+    if (e.key === "Escape") {
+      settingsOpen = false;
+      if (!leaving) leave = null;
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && hasSearch) {
       e.preventDefault();
       searchEl?.focus();
@@ -102,7 +105,36 @@
     return () => ro.disconnect();
   });
   function showView(v: "wizard" | "report") {
+    if (busy && v !== app.view) {
+      leave = { view: v };
+      return;
+    }
     app.view = v;
+    main?.scrollTo({ top: 0 });
+  }
+
+  // Leaving a running match or transfer asks first (operator, 2026-12-21):
+  // on yes the job is cancelled and the app moves on; what is done stays.
+  let leave = $state<{ step?: number; view?: "wizard" | "report" } | null>(null);
+  let leaving = $state(false);
+  const leaveKind = $derived(app.transferring ? "transfer" : "match");
+  async function confirmLeave() {
+    const to = leave;
+    const id = app.transferJobId ?? app.matchJobId;
+    leaving = true;
+    try {
+      if (id) await api.cancelJob(id);
+    } catch (e) {
+      app.error(e);
+    }
+    leaving = false;
+    leave = null;
+    if (!to) return;
+    if (to.view) app.view = to.view;
+    if (to.step !== undefined && app.canEnter(to.step)) {
+      app.view = "wizard";
+      app.go(to.step);
+    }
     main?.scrollTo({ top: 0 });
   }
   $effect(() => {
@@ -140,6 +172,10 @@
 
   function goto(i: number) {
     if (!app.canEnter(i)) return;
+    if (busy && (i !== app.step || app.view !== "wizard")) {
+      leave = { step: i };
+      return;
+    }
     app.go(i);
     main?.scrollTo({ top: 0 });
   }
@@ -203,7 +239,7 @@
           stroke-linejoin="round"
         />
       </svg>
-      <span class="name">Nakil</span>
+      <span class="name">Playmover</span>
     </div>
 
     <div class={["gsearch", { off: !hasSearch }]}>
@@ -225,7 +261,6 @@
       <button
         class={["tb", { on: app.view === "report" }]}
         aria-current={app.view === "report" ? "page" : undefined}
-        disabled={busy}
         title={app.listening ? t("nav.report.ready") : t("nav.report.hint")}
         aria-label={t("nav.report")}
         onclick={() => showView(app.view === "report" ? "wizard" : "report")}
@@ -325,7 +360,7 @@
         <li>
           <button
             class={["step", { active: app.view === "wizard" && app.step === i, done }]}
-            disabled={!enabled || (busy && app.step !== i)}
+            disabled={!enabled}
             aria-current={app.view === "wizard" && app.step === i ? "step" : undefined}
             title={t(s.hint)}
             onclick={() => goto(i)}
@@ -338,7 +373,6 @@
       <li>
         <button
           class={["step", { active: app.view === "report" }]}
-          disabled={busy}
           aria-current={app.view === "report" ? "page" : undefined}
           title={app.listening ? t("nav.report.ready") : t("nav.report.hint")}
           onclick={() => showView("report")}
@@ -428,16 +462,16 @@
           </span>
         {/if}
       {/if}
-      <button class={["btn sm", { gone: app.step === 0 }]} onclick={() => goto(app.step - 1)} disabled={app.step === 0 || busy}>
+      <button class={["btn", { gone: app.step === 0 }]} onclick={() => goto(app.step - 1)} disabled={app.step === 0}>
         <Icon name="arrowLeft" size={14} /> {t("common.back")}
       </button>
       {#if app.step < 4}
-        <button class="btn sm primary" onclick={() => goto(app.step + 1)} disabled={!canNext}>
+        <button class="btn primary" onclick={() => goto(app.step + 1)} disabled={!canNext}>
           {nextLabel}
           <Icon name="arrowRight" size={14} stroke={2.2} />
         </button>
       {:else if app.startTransfer && !app.report && !app.transferring}
-        <button class="btn sm primary" onclick={() => app.startTransfer?.()} disabled={updater.status === "downloading"}>
+        <button class="btn primary" onclick={() => app.startTransfer?.()} disabled={updater.status === "downloading"}>
           {t("xfer.start")}
           <Icon name="arrowRight" size={14} stroke={2.2} />
         </button>
@@ -451,6 +485,23 @@
 </div>
 
 <svelte:window onclick={onWindowClick} onkeydown={onWindowKey} onresize={placeIndicator} />
+
+{#if leave}
+  <div class="scrim" transition:fade={{ duration: dur(T.fade) }}></div>
+  <div class="ldlg" role="alertdialog" aria-modal="true" aria-labelledby="leave-t" aria-describedby="leave-b" in:popIn out:popOut>
+    <span class="lic"><Icon name="alert" size={20} /></span>
+    <h2 id="leave-t">{t(leaveKind === "transfer" ? "leave.transfer.title" : "leave.match.title")}</h2>
+    <p id="leave-b">{t(leaveKind === "transfer" ? "leave.transfer.body" : "leave.match.body")}</p>
+    <div class="lbtns">
+      <button class="btn danger" onclick={confirmLeave} disabled={leaving}>
+        {#if leaving}<span class="spinner"></span>{/if}
+        {t(leaveKind === "transfer" ? "leave.transfer.stop" : "leave.match.stop")}
+      </button>
+      <!-- svelte-ignore a11y_autofocus -->
+      <button class="btn primary" onclick={() => (leave = null)} disabled={leaving} autofocus>{t("leave.stay")}</button>
+    </div>
+  </div>
+{/if}
 
 <Toasts />
 <WhatsNew />
@@ -818,6 +869,51 @@
   .sub {
     margin-top: var(--s1);
     color: var(--muted);
+  }
+
+  /* --- leave dialog (Fluent ContentDialog) --- */
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: var(--scrim);
+  }
+  .ldlg {
+    position: fixed;
+    z-index: 61;
+    top: 50%;
+    left: 50%;
+    width: min(440px, calc(100vw - 32px));
+    translate: -50% -50%;
+    padding: var(--s6) var(--s6) var(--s4);
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-dialog);
+  }
+  .lic {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    margin-bottom: var(--s3);
+    border-radius: var(--r);
+    background: var(--warn-soft);
+    color: var(--warn);
+  }
+  .ldlg h2 {
+    font-size: var(--fs-xl);
+    line-height: 28px;
+  }
+  .ldlg p {
+    margin-top: var(--s2);
+    color: var(--text-2);
+  }
+  .lbtns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--s2);
+    margin-top: var(--s6);
   }
 
   /* --- status bar --- */

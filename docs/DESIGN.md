@@ -4,7 +4,7 @@ Direction **Argus**, chosen by the operator on 2026-12-21 for 0.3.0 ("full
 Argus"): Nakil looks and behaves like a Windows 11 app, modelled on the
 Argus task manager (Ray-lea/Argus). Neutral Mica-like greys, hairline-bordered
 cards, the system font, the Windows accent blue, dense information, and the
-whole window used for work. Light and dark follow the system by default;
+whole window used for work. The app opens dark by default (operator, 2026-12-21);
 Settings → Appearance pins System / Light / Dark (`nakil.theme` in
 localStorage, `src/lib/theme.svelte.ts`, applied before first paint by
 `static/theme-init.js`). All values live as CSS custom properties in

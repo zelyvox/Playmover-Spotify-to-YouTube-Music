@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Nakil",
+  "productName": "Playmover",
   "version": "0.3.0",
   "identifier": "com.zelyvox.nakil",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Nakil",
+        "title": "Playmover",
         "width": 1100,
         "height": 760,
         "minWidth": 900,
@@ -44,7 +44,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDhENDMwMzUxRkRDNEQwQTEKUldTaDBNVDlVUU5EalJxVEZja1R0T294dUV5MDY5bk9SaXV2SnNhSWZ5WUZEcHVyazN2SHplRTUK",
       "endpoints": [
-        "https://github.com/zelyvox/nakil/releases/latest/download/latest.json"
+        "https://github.com/zelyvox/Playmover-Spotify-to-YouTube-Music/releases/latest/download/latest.json"
       ],
       "requireSignedVersion": true,
       "windows": {

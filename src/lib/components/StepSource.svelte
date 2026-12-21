@@ -290,6 +290,18 @@
         <span class="tl3">{t("src.tile.skippedSub")}</span>
       </div>
     </div>
+    <!-- The way on, big enough to see (operator: the status-bar button alone was missed). -->
+    <div class="nextcard">
+      <span class="nic"><Icon name="music" size={20} /></span>
+      <div class="ntx">
+        <span class="nt">{t("src.next.title")}</span>
+        <span class="nd">{t("src.next.body")}</span>
+      </div>
+      <button class="btn primary lg" onclick={() => app.go(1)}>
+        {t("next.source")}
+        <Icon name="arrowRight" size={16} stroke={2.2} />
+      </button>
+    </div>
   </section>
 {/if}
 
@@ -581,6 +593,42 @@
 <style>
   .spacer {
     flex: 1;
+  }
+
+  /* --- next step, under the tiles --- */
+  .nextcard {
+    display: flex;
+    align-items: center;
+    gap: var(--s4);
+    margin-top: var(--s3);
+    padding: var(--s4);
+    border: 1px solid var(--accent-line);
+    border-radius: var(--r-lg);
+    background: var(--accent-soft);
+  }
+  .nic {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border-radius: var(--r);
+    background: var(--surface);
+    color: var(--accent);
+  }
+  .ntx {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .nt {
+    font-weight: 600;
+  }
+  .nd {
+    font-size: var(--fs-sm);
+    color: var(--muted);
   }
 
   /* --- loaded library: header line + Argus summary tiles --- */

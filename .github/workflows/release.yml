@@ -126,5 +126,5 @@ jobs:
         run: |
           gh release create "v${VERSION}" dist/*-setup.exe dist/*-setup.exe.sig dist/latest.json \
             --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
-            --title "Nakil v${VERSION}" \
+            --title "Playmover v${VERSION}" \
             --notes "Windows installer below (*-setup.exe). Until code signing is set up, SmartScreen may say the publisher is unknown."

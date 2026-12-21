@@ -24,8 +24,13 @@ export const CHANGELOG: Release[] = [
     notes: [
       {
         kind: "feature",
-        tr: "Yeni görünüm: Nakil artık bir Windows 11 uygulaması gibi. Sistem yazı tipi, sade gri yüzeyler, açık ve koyu temada Windows mavisi.",
-        en: "A new look: Nakil now feels like a Windows 11 app. The system font, calm grey surfaces and the Windows blue, in light and dark.",
+        tr: "Yeni ad: Nakil artık Playmover.",
+        en: "A new name: Nakil is now Playmover.",
+      },
+      {
+        kind: "feature",
+        tr: "Yeni görünüm: Playmover artık bir Windows 11 uygulaması gibi. Sistem yazı tipi, sade gri yüzeyler, açık ve koyu temada Windows mavisi.",
+        en: "A new look: Playmover now feels like a Windows 11 app. The system font, calm grey surfaces and the Windows blue, in light and dark.",
       },
       {
         kind: "feature",
@@ -44,8 +49,8 @@ export const CHANGELOG: Release[] = [
       },
       {
         kind: "feature",
-        tr: "Spotify hesabınla giriş (resmî olmayan yol): kitaplığın birkaç saniyede gelir, Premium gerekmez. Oturum Nakil kapanınca silinir.",
-        en: "Sign in with your Spotify account (unofficial): your library arrives in seconds, no Premium needed. The session is removed when Nakil closes.",
+        tr: "Spotify hesabınla giriş (resmî olmayan yol): kitaplığın birkaç saniyede gelir, Premium gerekmez. Oturum Playmover kapanınca silinir.",
+        en: "Sign in with your Spotify account (unofficial): your library arrives in seconds, no Premium needed. The session is removed when Playmover closes.",
       },
     ],
   },
@@ -116,7 +121,7 @@ export const CHANGELOG: Release[] = [
       },
       {
         kind: "feature",
-        tr: "Güncellemeler sorarak gelir; Nakil hiçbir şeyi kendiliğinden kurmaz.",
+        tr: "Güncellemeler sorarak gelir; Playmover hiçbir şeyi kendiliğinden kurmaz.",
         en: "Updates are offered, never installed without asking.",
       },
     ],
@@ -127,7 +132,7 @@ export const LATEST = CHANGELOG[0];
 
 /** Release page on GitHub for a version. */
 export function releaseUrl(version: string): string {
-  return `https://github.com/zelyvox/nakil/releases/tag/v${version}`;
+  return `https://github.com/zelyvox/Playmover-Spotify-to-YouTube-Music/releases/tag/v${version}`;
 }
 
 /** Compare dotted versions numerically: <0 if a<b, 0 if equal, >0 if a>b. */

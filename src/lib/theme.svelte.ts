@@ -1,5 +1,5 @@
-// Light ("Kâğıt") or dark ("Erik") theme. Default follows the system;
-// the user can pin one in settings. static/theme-init.js applies the same
+// Light or dark theme. Dark by default (operator, 2026-12-21); the user can
+// pick light or "follow the system" in settings. static/theme-init.js applies the same
 // rule before the first paint.
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -16,11 +16,11 @@ function readPref(): ThemePref {
   } catch {
     /* storage may be unavailable */
   }
-  return "system";
+  return "dark";
 }
 
 class Theme {
-  pref = $state<ThemePref>("system");
+  pref = $state<ThemePref>("dark");
   systemDark = $state(false);
 
   constructor() {

@@ -172,13 +172,13 @@ fn parse_callback(request: &str) -> Callback {
     }
 }
 
-const DONE_PAGE: &str = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Nakil</title></head>\
+const DONE_PAGE: &str = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Playmover</title></head>\
 <body style=\"font-family:sans-serif;text-align:center;margin-top:20vh\">\
-<h2>Nakil</h2><p>You can close this tab. / Bu sekmeyi kapatabilirsin.</p></body></html>";
+<h2>Playmover</h2><p>You can close this tab. / Bu sekmeyi kapatabilirsin.</p></body></html>";
 
-const BAD_STATE_PAGE: &str = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Nakil</title></head>\
+const BAD_STATE_PAGE: &str = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Playmover</title></head>\
 <body style=\"font-family:sans-serif;text-align:center;margin-top:20vh\">\
-<h2>Nakil</h2><p>This login link does not belong to the running login. / Bu giriş bağlantısı süren girişe ait değil.</p></body></html>";
+<h2>Playmover</h2><p>This login link does not belong to the running login. / Bu giriş bağlantısı süren girişe ait değil.</p></body></html>";
 
 fn track_from_json(t: &Value) -> Option<Track> {
     if t.is_null() || t.get("is_local").and_then(Value::as_bool).unwrap_or(false) {
@@ -409,7 +409,7 @@ pub async fn login(
 
     let listener = TcpListener::bind(LISTEN_ADDR).await.map_err(|_| {
         AppError::Input(
-            "port 43821 is busy (another Nakil login running?); close it and try again".into(),
+            "port 43821 is busy (another Playmover login running?); close it and try again".into(),
         )
     })?;
     open_url(&url)?;

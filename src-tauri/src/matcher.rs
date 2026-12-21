@@ -21,7 +21,12 @@ const W_DURATION: f32 = 0.15;
 const VERSION_PENALTY: f32 = 0.25;
 /// Duration difference (seconds) with full credit / zero credit.
 const DUR_FULL_SECS: f32 = 3.0;
+/// A shorter candidate is likely an edit or another recording: strict.
 const DUR_ZERO_SECS: f32 = 20.0;
+/// A longer one may be the same song with an intro or outro (YouTube
+/// uploads are often the music video): lenient, more so for a video title.
+const DUR_ZERO_LONGER_SECS: f32 = 45.0;
+const DUR_ZERO_VIDEO_SECS: f32 = 120.0;
 
 // ---------------------------------------------------------------- regexes
 
@@ -34,7 +39,16 @@ fn re_deco_any() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     re(
         &R,
-        r"(?i)\b(?:remaster(?:ed|s)?|live|radio edit|single version|album version|mono|stereo|deluxe|explicit|bonus track|soundtrack|motion picture)\b",
+        r"(?i)\b(?:remaster(?:ed|s)?|live|radio edit|single version|album version|mono|stereo|deluxe|explicit|bonus track|soundtrack|motion picture|official|video|video ?clip|klip|lyrics?|visuali[sz]er|audio|hd|4k)\b",
+    )
+}
+
+/// Marks of a music-video upload in a title ("Official Video", "Klip", "MV").
+fn re_video() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    re(
+        &R,
+        r"(?i)\b(?:official (?:music )?video|music video|video ?clip|videoclip|klip|mv|visuali[sz]er)\b",
     )
 }
 
@@ -249,13 +263,20 @@ pub fn score(t: &Track, c: &YtmSong) -> f32 {
     let mut far_off = false;
     if let (Some(a), Some(b)) = (t.duration_ms, c.duration_ms) {
         let diff = (a as f32 - b as f32).abs() / 1000.0;
+        let zero = if b <= a {
+            DUR_ZERO_SECS
+        } else if re_video().is_match(&fold(&c.title)) {
+            DUR_ZERO_VIDEO_SECS
+        } else {
+            DUR_ZERO_LONGER_SECS
+        };
         let d = if diff <= DUR_FULL_SECS {
             1.0
-        } else if diff >= DUR_ZERO_SECS {
+        } else if diff >= zero {
             far_off = true;
             0.0
         } else {
-            1.0 - (diff - DUR_FULL_SECS) / (DUR_ZERO_SECS - DUR_FULL_SECS)
+            1.0 - (diff - DUR_FULL_SECS) / (zero - DUR_FULL_SECS)
         };
         total += W_DURATION * d;
         weight += W_DURATION;
@@ -542,10 +563,32 @@ mod tests {
         assert!(score(&t, &far) < score(&t, &near));
         assert_eq!(pick(&t, vec![near]).status, MatchStatus::Matched);
         assert_ne!(pick(&t, vec![far]).status, MatchStatus::Matched);
-        // mid range is linear: 11.5 s off is about half credit
-        let mid = yt("c", "Song", &["Artist"], Some(211_500));
+        // mid range is linear: 11.5 s shorter is about half credit
+        let mid = yt("c", "Song", &["Artist"], Some(188_500));
         let s = score(&t, &mid);
         assert!(s > 0.90 && s < 0.95, "{s}");
+    }
+
+    #[test]
+    fn longer_candidate_is_judged_softer_than_shorter() {
+        let t = tr("Song", &["Artist"], Some(200_000));
+        let longer = yt("a", "Song", &["Artist"], Some(230_000));
+        let shorter = yt("b", "Song", &["Artist"], Some(170_000));
+        assert!(score(&t, &longer) > score(&t, &shorter));
+        assert_eq!(pick(&t, vec![longer]).status, MatchStatus::Matched);
+        assert_ne!(pick(&t, vec![shorter]).status, MatchStatus::Matched);
+    }
+
+    #[test]
+    fn music_video_with_intro_still_matches() {
+        let t = tr("Gülpembe", &["Barış Manço"], Some(252_000));
+        let clip = yt("v", "Gülpembe (Official Video)", &["Barış Manço"], Some(330_000));
+        let klip = yt("k", "Gülpembe - Klip", &["Barış Manço"], Some(310_000));
+        assert_eq!(pick(&t, vec![clip]).status, MatchStatus::Matched);
+        assert_eq!(pick(&t, vec![klip]).status, MatchStatus::Matched);
+        // Far longer still is not auto-accepted.
+        let long = yt("l", "Gülpembe (Official Video)", &["Barış Manço"], Some(420_000));
+        assert_ne!(pick(&t, vec![long]).status, MatchStatus::Matched);
     }
 
     #[test]

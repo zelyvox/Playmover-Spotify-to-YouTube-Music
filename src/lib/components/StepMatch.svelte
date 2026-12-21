@@ -10,6 +10,7 @@
   import { updater } from "$lib/updater.svelte";
   import { t, num, i18n, type Key } from "$lib/i18n/index.svelte";
   import type { MatchResult, Track, YtmSong } from "$lib/types";
+  import { Eta, etaText } from "$lib/eta.svelte";
   import Icon from "./Icon.svelte";
 
   type Filter = "all" | "matched" | "uncertain" | "not_found" | "review";
@@ -180,6 +181,35 @@
     delete app.decisions[key];
   }
 
+  /** Enter confirms the suggestion, 1-9 pick a candidate, S skips. */
+  function onPaneKey(e: KeyboardEvent) {
+    if (!cur || app.matching || e.ctrlKey || e.metaKey || e.altKey) return;
+    const el = e.target as HTMLElement | null;
+    if (el?.closest("input, textarea, select")) return;
+    if (e.key === "Enter") {
+      // A focused button handles Enter itself.
+      if (el?.closest("button") || !cur.s) return;
+      e.preventDefault();
+      choose(cur.key, cur.r, cur.s);
+    } else if (/^[1-9]$/.test(e.key)) {
+      const c = cur.cands[Number(e.key) - 1];
+      if (!c) return;
+      e.preventDefault();
+      choose(cur.key, cur.r, c);
+    } else if (e.key === "s" || e.key === "S") {
+      e.preventDefault();
+      choose(cur.key, cur.r, null);
+    }
+  }
+
+  // Remaining time: one estimator per mounted step.
+  const eta = new Eta();
+  $effect(() => {
+    if (!app.matching) return;
+    if (app.matchDone === 0) eta.reset();
+    eta.push(app.matchDone, app.matchTotal);
+  });
+
   async function runSearch(e: Event) {
     e.preventDefault();
     if (!searchQ.trim()) return;
@@ -248,14 +278,19 @@
 
 {#snippet candList(list: YtmSong[], key: string, r: MatchResult, sel: string | null, empty: Key, album: boolean)}
   <ul class="cands">
-    {#each list as c (c.videoId)}
+    {#each list as c, n (c.videoId)}
       <li>
         <button class={["cand", { sel: sel === c.videoId }]} onclick={() => choose(key, r, c)}>
-          <span class="radio"></span>
+          {#if album}
+            <span class="num">{n + 1}</span>
+          {:else}
+            <span class="radio"></span>
+          {/if}
           <span class="cm">
             <span class="t1">{c.title}</span>
             <span class="t2">{c.artists.join(", ")}{#if album && c.album}{" · "}{c.album}{/if}</span>
           </span>
+          <span class="use">{t("match.useThis")}</span>
           <span class="dim">{dur(c.durationMs)}</span>
         </button>
       </li>
@@ -264,6 +299,8 @@
     {/each}
   </ul>
 {/snippet}
+
+<svelte:window onkeydown={onPaneKey} />
 
 <div class="mt">
   <!-- Status tiles; each one filters the table. The last carries the progress. -->
@@ -316,6 +353,7 @@
           {t("match.doneSummary", { n: total })}
         {/if}
       </span>
+      {#if app.matching}<span class="tl3">{etaText(eta.remaining)}</span>{/if}
     </div>
   </div>
 
@@ -387,6 +425,14 @@
                 {#if r?.cached}<span class="cached" title={t("match.cachedHint")}><span class="sr-only">{t("match.cached")}</span></span>{/if}
               </span>
               <span class="c-act">
+                {#if r && row.eff === "uncertain" && m}
+                  <button class="btn sm ghost qa ok" title={t("match.quickOk")} aria-label={t("match.quickOk")} disabled={app.matching} onclick={(e) => { e.stopPropagation(); choose(row.key, r, m); }}>
+                    <Icon name="check" size={14} />
+                  </button>
+                  <button class="btn sm ghost qa" title={t("match.quickSkip")} aria-label={t("match.quickSkip")} disabled={app.matching} onclick={(e) => { e.stopPropagation(); choose(row.key, r, null); }}>
+                    <Icon name="skip" size={14} />
+                  </button>
+                {/if}
                 {#if r}
                   <button class="btn sm ghost" onclick={() => toggle(row.key, r)} aria-expanded={openKey === row.key}>
                     {openKey === row.key
@@ -491,6 +537,20 @@
 
             <!-- Review actions wait while a match job runs. -->
             <fieldset class="fs" disabled={app.matching}>
+              {#if cur.s}
+                {#if cur.key in app.decisions}
+                  <div class="okrow"><span class="pill ok"><Icon name="check" size={13} /> {t("match.confirmed")}</span></div>
+                {:else}
+                  {const c = $derived(cur)}
+                  <button class="btn primary confirm" onclick={() => c.s && choose(c.key, c.r, c.s)}>
+                    <Icon name="check" size={15} /> {t("match.confirm")}
+                  </button>
+                {/if}
+              {/if}
+              <div class="keys">
+                <span class="kbd">Enter</span> {t("match.keyOk")} · <span class="kbd">1–9</span> {t("match.keyPick")} · <span class="kbd">S</span> {t("match.keySkip")}
+              </div>
+
               <div class="sec">
                 <h3 class="sh">{t("match.candidates")} <span class="cnt">{num(cur.cands.length)}</span></h3>
                 {@render candList(cur.cands, cur.key, cur.r, cur.s?.videoId ?? null, "match.noCandidates", true)}
@@ -659,7 +719,7 @@
     grid-template-rows: auto auto minmax(0, 1fr);
     overflow: hidden;
     /* Column template shared by the header and every row. */
-    --cols: 40px minmax(0, 1.25fr) minmax(0, 0.85fr) minmax(0, 1.5fr) 92px 124px 84px;
+    --cols: 40px minmax(0, 1.25fr) minmax(0, 0.85fr) minmax(0, 1.5fr) 92px 124px 140px;
   }
   .thead {
     display: flex;
@@ -793,10 +853,21 @@
   }
   .c-act {
     display: flex;
+    align-items: center;
     justify-content: flex-end;
+    gap: 2px;
   }
-  .c-act .btn {
+  .c-act .btn:not(.qa) {
     min-width: 72px;
+  }
+  .c-act .qa {
+    width: 28px;
+    min-width: 0;
+    padding: 0;
+    justify-content: center;
+  }
+  .c-act .qa.ok {
+    color: var(--ok);
   }
 
   .tbody {
@@ -1156,6 +1227,44 @@
     outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
+  .num {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    background: var(--bg-2);
+    color: var(--text-2);
+    font-size: var(--fs-xs);
+    font-variant-numeric: tabular-nums;
+  }
+  .cand.sel .num {
+    background: var(--accent);
+    color: var(--on-accent, var(--bg));
+  }
+  .use {
+    flex: none;
+    font-size: var(--fs-xs);
+    color: var(--muted);
+    opacity: 0;
+    transition: opacity var(--t-fast) var(--ease-soft);
+  }
+  .cand:hover:not(:disabled) .use,
+  .cand:focus-visible .use {
+    opacity: 1;
+  }
+  .confirm {
+    width: 100%;
+    justify-content: center;
+  }
+  .okrow {
+    display: flex;
+  }
+  .keys {
+    font-size: var(--fs-xs);
+    color: var(--muted);
+  }
   .radio {
     flex: none;
     width: 16px;
@@ -1206,7 +1315,7 @@
 
   @media (max-width: 1180px) {
     .table {
-      --cols: 40px minmax(0, 1.2fr) 0 minmax(0, 1.4fr) 92px 120px 84px;
+      --cols: 40px minmax(0, 1.2fr) 0 minmax(0, 1.4fr) 92px 120px 140px;
     }
     .c-art {
       visibility: hidden;
@@ -1217,7 +1326,7 @@
   }
   @media (max-width: 960px) {
     .table {
-      --cols: 40px minmax(0, 1fr) 0 minmax(0, 1fr) 0 120px 84px;
+      --cols: 40px minmax(0, 1fr) 0 minmax(0, 1fr) 0 120px 140px;
     }
     .c-conf {
       visibility: hidden;

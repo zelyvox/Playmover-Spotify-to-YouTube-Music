@@ -3,7 +3,7 @@
 ## Updates (how the app gets them)
 
 - The app checks
-  `https://github.com/zelyvox/nakil/releases/latest/download/latest.json`
+  `https://github.com/zelyvox/Playmover-Spotify-to-YouTube-Music/releases/latest/download/latest.json`
   about 3 seconds after start, and again when the user picks
   Settings → Check for updates. A quiet check that fails says nothing.
 - If a newer version exists the sidebar shows a card: "Update" or "Later".

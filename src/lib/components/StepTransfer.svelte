@@ -3,13 +3,16 @@
   // of the plan's items (options, then live progress, then the outcome), and
   // a side pane (tips, then overall progress, then the missing report).
   import { fly, fade } from "svelte/transition";
-  import { dur, stagger, easeOut } from "$lib/motion.svelte";
+  import { untrack } from "svelte";
+  import { dur, stagger, easeOut, T } from "$lib/motion.svelte";
+  import { Eta, etaText } from "$lib/eta.svelte";
   import { app } from "$lib/state.svelte";
   import * as api from "$lib/api";
   import { updater } from "$lib/updater.svelte";
   import { t, num, i18n, type Key } from "$lib/i18n/index.svelte";
   import type { MissingRow, PlanItem, Privacy } from "$lib/types";
   import Icon from "./Icon.svelte";
+  import Num from "./Num.svelte";
 
   const plan = $derived(app.buildPlan());
   const totalSongs = $derived(plan.items.reduce((n, i) => n + i.videoIds.length, 0));
@@ -78,7 +81,7 @@
   async function saveCsv() {
     if (!app.report) return;
     try {
-      const path = await api.saveReportCsv(app.report, t("xfer.saveTitle"), `nakil-${stamp()}.csv`);
+      const path = await api.saveReportCsv(app.report, t("xfer.saveTitle"), `playmover-${stamp()}.csv`);
       if (!path) return;
       app.toast("success", t("xfer.saved"), path);
     } catch (e) {
@@ -88,7 +91,7 @@
 
   async function saveMissing() {
     try {
-      const path = await api.saveMissingReport(missing, t("xfer.missingSaveTitle"), `nakil-${t("xfer.missingFile")}-${stamp()}.html`);
+      const path = await api.saveMissingReport(missing, t("xfer.missingSaveTitle"), `playmover-${t("xfer.missingFile")}-${stamp()}.html`);
       if (!path) return;
       app.toast("success", t("xfer.saved"), path);
     } catch (e) {
@@ -132,7 +135,39 @@
     }
     return null;
   });
-  const pctFmt = $derived(new Intl.NumberFormat(i18n.tag, { style: "percent", maximumFractionDigits: 0 }));
+  // The percent sign goes before the number in some locales (Turkish: %5).
+  const pctFirst = $derived.by(() => {
+    const parts = new Intl.NumberFormat(i18n.tag, { style: "percent" }).formatToParts(0.5);
+    return parts.findIndex((x) => x.type === "percentSign") < parts.findIndex((x) => x.type === "integer");
+  });
+  const pctNum = $derived(Math.round(overall.frac * 100));
+
+  // Time left, from the same processed/total the pane shows.
+  const eta = new Eta();
+  $effect(() => {
+    if (app.transferring) eta.push(overall.done, overall.all);
+    else untrack(() => eta.reset());
+  });
+
+  // Items that finished during this run, newest first.
+  let finished = $state<string[]>([]);
+  $effect(() => {
+    if (!app.transferring) {
+      untrack(() => (finished = []));
+      return;
+    }
+    const names = plan.items
+      .filter((it) => {
+        const p = app.transferProgress[it.name];
+        return !!p && p.total > 0 && p.done >= p.total;
+      })
+      .map((it) => it.name);
+    untrack(() => {
+      const fresh = names.filter((n) => !finished.includes(n));
+      if (fresh.length) finished = [...fresh.reverse(), ...finished];
+    });
+  });
+  const recent = $derived(finished.slice(0, 4));
 
   const skippedN = $derived(missing.filter((m) => m.reason === "skipped").length);
   const missingN = $derived(missing.length - skippedN);
@@ -153,17 +188,17 @@
       {#if app.report}
         <div class="tile">
           <span class="tl1"><span class="dot" style:background="var(--ok)"></span>{t("xfer.tile.added")}</span>
-          <span class="big">{num(totals.added)}</span>
+          <span class="big"><Num value={totals.added} /></span>
           <span class="tl3">{t("xfer.tile.addedSub", { n: app.report.items.length })}</span>
         </div>
         <div class="tile">
           <span class="tl1"><span class="dot" style:background="var(--faint)"></span>{t("match.st.skipped")}</span>
-          <span class="big">{num(skippedN)}</span>
+          <span class="big"><Num value={skippedN} /></span>
           <span class="tl3">{t("xfer.tile.skippedSub")}</span>
         </div>
         <div class="tile">
           <span class="tl1"><span class="dot" style:background="var(--bad)"></span>{t("xfer.tile.missing")}</span>
-          <span class="big">{num(missingN)}</span>
+          <span class="big"><Num value={missingN} /></span>
           <span class="tl3">{totals.failed ? t("xfer.failedCount", { n: totals.failed }) : t("xfer.tile.missingSub")}</span>
         </div>
         <div class="tile">
@@ -180,9 +215,9 @@
         <div class="tile">
           <span class="tl1"><span class="dot" style:background="var(--c4)"></span>{t("xfer.tile.songs")}</span>
           <span class="big">
-            {#if app.transferring}{num(overall.done)}<span class="of">/ {num(overall.all)}</span>{:else}{num(totalSongs)}{/if}
+            {#if app.transferring}<Num value={overall.done} /><span class="of">/ {num(overall.all)}</span>{:else}{num(totalSongs)}{/if}
           </span>
-          <span class="tl3">{app.transferring ? t("xfer.tile.songsRun") : t("xfer.tile.songsSub")}</span>
+          <span class="tl3">{app.transferring ? etaText(eta.remaining) : t("xfer.tile.songsSub")}</span>
         </div>
         <div class="tile">
           <span class="tl1"><span class="dot" style:background="var(--c1)"></span>{t("liked.name")}</span>
@@ -291,7 +326,7 @@
               <span class="c-prog">
                 {#if app.transferring}
                   <span class="bar" role="progressbar" aria-label={it.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(frac * 100)}>
-                    <span class={["fill", { ok: fin }]} style:transform="scaleX({frac})"></span>
+                    <span class={["fill", { ok: fin, run: !fin && current?.it.name === it.name }]} style:width="{frac * 100}%"></span>
                   </span>
                   <span class="pc">{p ? `${num(p.done)}/${num(p.total)}` : ""}</span>
                 {:else if sync?.previouslyTransferred && it.sourceId}
@@ -366,25 +401,41 @@
             <header class="dh">
               <span class="art"><Icon name="refresh" size={20} /></span>
               <div class="dt">
-                <h2>{t("xfer.running")}</h2>
+                <h2><span class="live" aria-hidden="true"></span>{t("xfer.running")}</h2>
                 <p>{t("xfer.keepOpen")}</p>
               </div>
             </header>
             <div class="ov">
-              <span class="ovb">{pctFmt.format(overall.frac)}</span>
-              <span class="bar wide" role="progressbar" aria-label={t("xfer.progressLabel")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(overall.frac * 100)}>
-                <span class="fill" style:transform="scaleX({overall.frac})"></span>
+              <span class="ovb">{#if pctFirst}%{/if}<Num value={pctNum} />{#if !pctFirst}%{/if}</span>
+              <span class="bar wide" role="progressbar" aria-label={t("xfer.progressLabel")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pctNum}>
+                <span class={["fill", { run: overall.frac < 1 }]} style:width="{overall.frac * 100}%"></span>
               </span>
-              <span class="ovs">{t("xfer.processed", { done: overall.done, total: overall.all })}</span>
+              <span class="ovs"><Num value={overall.done} /> {t("xfer.processedTail", { total: overall.all })}</span>
+              <span class="ovs eta">{etaText(eta.remaining)}</span>
             </div>
             <dl class="props">
               <dt>{t("xfer.p.current")}</dt>
-              <dd>{current ? current.it.name : "—"}</dd>
+              <dd class="cur">
+                {#key current?.it.name}
+                  <span class="curin" in:fly={{ y: 8, duration: dur(T.slow), easing: easeOut }}>{current ? current.it.name : "—"}</span>
+                {/key}
+              </dd>
               <dt>{t("xfer.col.status")}</dt>
               <dd>{current ? (MSG[current.p.message] ? t(MSG[current.p.message]) : current.p.message) : t("xfer.queued")}</dd>
               <dt>{t("xfer.p.account")}</dt>
               <dd>{app.ytm?.name ?? app.ytm?.handle ?? "—"}</dd>
             </dl>
+            <div class="recent" aria-label={t("xfer.recent")}>
+              <span class="rh">{t("xfer.recent")}</span>
+              <ul>
+                {#each recent as name (name)}
+                  <li in:fly={{ y: -10, duration: dur(T.slow), easing: easeOut }}>
+                    <Icon name="check" size={13} stroke={2.4} />
+                    <span class="rn" title={name}>{name}</span>
+                  </li>
+                {/each}
+              </ul>
+            </div>
             <button class="btn danger full" onclick={cancel}><Icon name="stop" size={14} /> {t("common.cancel")}</button>
           {:else}
             <header class="dh">
@@ -576,7 +627,17 @@
     background: var(--hover);
   }
   .row.cur {
-    background: var(--row-sel);
+    background: linear-gradient(90deg, var(--row-sel), var(--accent-soft), var(--row-sel));
+    background-size: 220% 100%;
+    animation: row-glow 2.4s ease-in-out infinite alternate;
+  }
+  @keyframes row-glow {
+    from {
+      background-position: 0% 0;
+    }
+    to {
+      background-position: 100% 0;
+    }
   }
   .row.cur::before {
     content: "";
@@ -649,16 +710,30 @@
     overflow: hidden;
   }
   .fill {
+    position: relative;
     display: block;
     height: 100%;
     border-radius: inherit;
     background: var(--accent);
-    transform-origin: left center;
-    transition: transform 0.45s var(--ease);
-    will-change: transform;
+    overflow: hidden;
+    transition: width 0.6s var(--ease);
   }
   .fill.ok {
     background: var(--ok);
+  }
+  /* A soft light that sweeps along the fill while it is running. */
+  .fill.run::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+    transform: translateX(-100%);
+    animation: sheen 1.5s linear infinite;
+  }
+  @keyframes sheen {
+    to {
+      transform: translateX(100%);
+    }
   }
   .pc {
     flex: none;
@@ -752,7 +827,7 @@
   .seal {
     background: var(--ok-soft);
     color: var(--ok);
-    animation: seal-in var(--t-slow) var(--ease) both;
+    animation: seal-in 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
   }
   .seal.warn {
     background: var(--warn-soft);
@@ -760,9 +835,78 @@
   }
   @keyframes seal-in {
     from {
-      transform: scale(0.8);
+      transform: scale(0.4);
       opacity: 0;
     }
+  }
+  .live {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 8px;
+    vertical-align: middle;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: live-pulse 1.6s ease-out infinite;
+  }
+  @keyframes live-pulse {
+    0% {
+      box-shadow: 0 0 0 0 var(--accent-line);
+      transform: scale(0.85);
+    }
+    60% {
+      box-shadow: 0 0 0 8px transparent;
+      transform: scale(1);
+    }
+    100% {
+      box-shadow: 0 0 0 0 transparent;
+      transform: scale(0.85);
+    }
+  }
+  .cur {
+    position: relative;
+    min-height: 1.4em;
+    overflow: hidden;
+  }
+  .curin {
+    display: block;
+  }
+  .recent {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .rh {
+    font-size: var(--fs-sm);
+    color: var(--muted);
+  }
+  .recent ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    height: 96px; /* four rows, reserved so entries never shift the pane */
+    overflow: hidden;
+  }
+  .recent li {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    height: 24px;
+    font-size: var(--fs-sm);
+    color: var(--text-2);
+  }
+  .recent li :global(svg) {
+    flex: none;
+    color: var(--ok);
+  }
+  .rn {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .ovs.eta {
+    margin-top: -2px;
   }
   .dt {
     flex: 1;

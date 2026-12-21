@@ -970,7 +970,7 @@ pub async fn load_library(
     let mut r = PathReader::new(app, http, session);
     let mut lib = Library::default();
     let missing = || {
-        AppError::Auth("Nakil could not learn how to read the library; please sign in again".into())
+        AppError::Auth("Playmover could not learn how to read the library; please sign in again".into())
     };
 
     let (lname, lop) = r.s.op(&[OP_LIBRARY]).ok_or_else(missing)?;

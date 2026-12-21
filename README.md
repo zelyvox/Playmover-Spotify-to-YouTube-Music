@@ -1,7 +1,7 @@
-# Nakil
+# Playmover: Spotify to YouTube Music
 
 Copy your Spotify library — liked songs and playlists — to YouTube Music.
-Windows desktop app, Rust core, no telemetry. *(Working name.)*
+Windows desktop app, Rust core, no telemetry.
 
 ## What it does
 
@@ -30,10 +30,10 @@ no telemetry.
 **Spotify sign-in is unofficial.** It reads your library the way the
 Spotify web player does, through endpoints Spotify does not document or
 support, and it may stop working at any time; the data export always
-works. Nakil's own requests only read, one at a time with pauses. Your password is
-typed on Spotify's own page and never reaches Nakil; the player's token
+works. Playmover's own requests only read, one at a time with pauses. Your password is
+typed on Spotify's own page and never reaches Playmover; the player's token
 stays in memory, and the sign-in window's browser data (Spotify's cookies)
-is deleted when you sign out and whenever Nakil starts or closes. Nakil is
+is deleted when you sign out and whenever Playmover starts or closes. Playmover is
 not affiliated with or endorsed by Spotify.
 
 ## Development

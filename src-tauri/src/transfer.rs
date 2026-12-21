@@ -733,11 +733,11 @@ pub fn save_missing_report(path: &std::path::Path, rows: &[MissingRow]) -> AppRe
         ));
     }
     let html = format!(
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Nakil</title><style>\
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Playmover</title><style>\
 body{{font-family:'Segoe UI',system-ui,sans-serif;background:#0f1115;color:#e7e9ee;margin:40px}}\
 h1{{font-weight:600}}table{{border-collapse:collapse;width:100%}}td,th{{padding:8px 12px;border-bottom:1px solid #262a33;text-align:left}}\
 th{{color:#9aa3b2;font-weight:500}}a{{color:#ff6b6b}}</style></head><body>\
-<h1>Nakil · {}</h1><table><tr><th>Title</th><th>Artists</th><th>Playlist</th><th>Reason</th><th></th></tr>\n{}</table></body></html>",
+<h1>Playmover · {}</h1><table><tr><th>Title</th><th>Artists</th><th>Playlist</th><th>Reason</th><th></th></tr>\n{}</table></body></html>",
         rows.len(),
         body
     );

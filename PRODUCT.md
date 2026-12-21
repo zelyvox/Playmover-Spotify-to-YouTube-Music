@@ -42,7 +42,7 @@ Selection, Matching, Transfer, plus the listening report.
 - Talks only to Spotify, YouTube Music and the update endpoint. CSP allows
   no external fonts or images; fonts must be system or bundled.
 - Updates are offered, never installed silently.
-- Name is not final; "Nakil" is the displayed working name.
+- Name: **Playmover** (operator, 2026-12-21; working name was "Nakil"). On GitHub: "Playmover: Spotify to YouTube Music". Internal ids (`com.zelyvox.nakil`, storage keys, the crate) keep the old name so settings and sessions carry over.
 
 ## Brand Commitments
 

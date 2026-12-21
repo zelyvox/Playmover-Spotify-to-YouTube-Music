@@ -21,7 +21,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use rand::Rng;
+use rand::RngExt;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tauri::webview::NewWindowResponse;
@@ -352,7 +352,7 @@ fn profile_dir(app: &AppHandle) -> AppResult<std::path::PathBuf> {
     let name = RUN_PROFILE.get_or_init(|| {
         format!(
             "{PROFILE_PREFIX}-{:016x}",
-            rand::thread_rng().gen_range(0..u64::MAX)
+            rand::rng().random_range(0..u64::MAX)
         )
     });
     let dir = data_root(app)?.join(name);
@@ -631,7 +631,7 @@ pub async fn sign_out(app: &AppHandle) -> AppResult<()> {
 /// Seconds to wait after a 429: Retry-After within [2, 45], plus up to 1.5 s jitter.
 fn backoff(retry_after: Option<u64>) -> Duration {
     let base = retry_after.unwrap_or(2).clamp(2, 45);
-    Duration::from_millis(base * 1000 + rand::thread_rng().gen_range(0..1500))
+    Duration::from_millis(base * 1000 + rand::rng().random_range(0..1500))
 }
 
 /// Sends the player's persisted queries, one at a time.

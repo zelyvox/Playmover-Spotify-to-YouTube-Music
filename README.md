@@ -9,8 +9,15 @@ Windows desktop app, Rust core, no telemetry.
 
 Get the Windows installer (`Playmover_<version>_x64-setup.exe`) from
 [Releases](https://github.com/zelyvox/Playmover-Spotify-to-YouTube-Music/releases/latest).
-The app updates itself after that. Until the installer is code signed,
-SmartScreen may say the publisher is unknown: choose *More info → Run anyway*.
+The app tells you when a new version is out and installs it if you say so.
+
+> **"Windows protected your PC"?** The installer is not code signed yet, so
+> SmartScreen does not know it. Choose *More info → Run anyway*. Download it
+> only from the Releases page above.
+>
+> **"Windows bilgisayarınızı korudu" uyarısı:** Kurulum dosyası henüz kod
+> imzalı olmadığı için SmartScreen onu tanımıyor. *Ek bilgi → Yine de
+> çalıştır* de. Dosyayı yalnız yukarıdaki Releases sayfasından indir.
 
 ## What it does
 

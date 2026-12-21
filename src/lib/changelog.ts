@@ -19,6 +19,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.4.1",
+    date: "2026-12-21",
+    notes: [
+      {
+        kind: "fix",
+        tr: "Gelişmiş Spotify girişi (kendi geliştirici uygulamanla) artık bilgisayardaki başka bir programın ya da sayfanın gereksiz istekleriyle yarıda kesilmiyor.",
+        en: "The advanced Spotify sign-in (with your own developer app) can no longer be cut short by stray requests from another program or page on your computer.",
+      },
+    ],
+  },
+  {
     version: "0.4.0",
     date: "2026-12-21",
     notes: [

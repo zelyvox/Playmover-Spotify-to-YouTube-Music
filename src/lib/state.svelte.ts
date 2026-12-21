@@ -60,6 +60,10 @@ class AppState {
   step = $state(0);
   /** Highest step the user has opened. */
   reached = $state(0);
+  /** Title-bar search (filters the list on the step that has one). */
+  search = $state("");
+  /** Row shown in the selection step's detail pane. */
+  focus = $state<string | null>(null);
 
   library = $state<Library | null>(null);
   source = $state<SourceKind>("");

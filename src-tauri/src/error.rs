@@ -18,8 +18,8 @@ pub enum AppError {
     /// The service kept answering 429 after every retry; later calls would fail too.
     #[error("{0}")]
     RateLimited(String),
-    /// The service answered 200 but did not perform the action (bad status in
-    /// the reply). Not retried; the request itself may be at fault.
+    /// The service answered but did not perform the action (a 4xx, or a bad
+    /// status in a 200 reply). Not retried; the request itself may be at fault.
     #[error("{0}")]
     Rejected(String),
     #[error("cancelled")]

@@ -47,6 +47,8 @@ const STALE_WAIT: Duration = Duration::from_secs(2);
 /// One call at a time, a short pause between calls, Retry-After honoured.
 const PACE: Duration = Duration::from_millis(200);
 const MAX_RETRIES: u32 = 6;
+/// Dropped connections forgiven per query: one hiccup must not lose a list.
+const MAX_NET_RETRIES: u32 = 3;
 /// Renew a token that has less than this left before using it.
 const EXPIRY_MARGIN_MS: u64 = 60_000;
 const PAGE: u64 = 50;
@@ -579,6 +581,10 @@ pub async fn login(
     // Signed in: tell the main window, which shows "getting your library ready".
     let _ = app.emit_to("main", "spotify-web-stage", "learning");
     learn(app, &win, &mut session).await;
+    // Closed or replaced meanwhile: what was learnt is not complete.
+    if LOGIN_SEQ.load(Ordering::SeqCst) != seq || app.get_webview_window(LOGIN_LABEL).is_none() {
+        return Err(AppError::Cancelled);
+    }
     let _ = win.destroy();
     let mut r = PathReader::new(app, http, session);
     let display_name = r.display_name().await;
@@ -685,6 +691,7 @@ impl<'a> PathReader<'a> {
         })
         .to_string();
         let mut retries = 0;
+        let mut net_retries = 0;
         let mut renewed = false;
         loop {
             self.pace().await;
@@ -701,7 +708,15 @@ impl<'a> PathReader<'a> {
             if !self.s.headers.iter().any(|(k, _)| k == "content-type") {
                 req = req.header("content-type", "application/json;charset=UTF-8");
             }
-            let resp = req.body(body.clone()).send().await?;
+            let resp = match req.body(body.clone()).send().await {
+                Ok(r) => r,
+                Err(_) if net_retries < MAX_NET_RETRIES => {
+                    net_retries += 1;
+                    tokio::time::sleep(backoff(None)).await;
+                    continue;
+                }
+                Err(e) => return Err(e.into()),
+            };
             let status = resp.status().as_u16();
             dlog!("{name} -> {status}");
             if status == 401 && !renewed {
@@ -730,15 +745,20 @@ impl<'a> PathReader<'a> {
                 ));
             }
             if !(200..300).contains(&status) {
-                return Err(AppError::Network(format!(
+                return Err(AppError::Rejected(format!(
                     "Spotify returned HTTP {status} ({name})"
                 )));
             }
-            let v: Value = read_capped(resp, MAX_BODY)
-                .await
-                .ok()
-                .and_then(|b| serde_json::from_slice(&b).ok())
-                .unwrap_or(Value::Null);
+            let bytes = match read_capped(resp, MAX_BODY).await {
+                Ok(b) => b,
+                Err(AppError::Network(_)) if net_retries < MAX_NET_RETRIES => {
+                    net_retries += 1;
+                    tokio::time::sleep(backoff(None)).await;
+                    continue;
+                }
+                Err(e) => return Err(e),
+            };
+            let v: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
             if v.get("data").is_none_or(Value::is_null) {
                 return Err(AppError::Parse(format!("Spotify gave no data for {name}")));
             }
@@ -1045,7 +1065,10 @@ pub async fn load_library(
                         tracks,
                     });
                 }
-                Err(e @ (AppError::Auth(_) | AppError::RateLimited(_))) => return Err(e),
+                // Offline counts too: a list must not go missing without a word.
+                Err(e @ (AppError::Auth(_) | AppError::RateLimited(_) | AppError::Network(_))) => {
+                    return Err(e);
+                }
                 Err(_) => lib.skipped += 1,
             }
         }

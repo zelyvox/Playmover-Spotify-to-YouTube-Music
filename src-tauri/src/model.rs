@@ -116,6 +116,10 @@ pub struct MatchResult {
     /// The user picked (or skipped) this one by hand.
     #[serde(default)]
     pub manual: bool,
+    /// The search itself failed (network, rate limit): not "not found", the
+    /// track can be searched again.
+    #[serde(default)]
+    pub search_failed: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -191,6 +195,7 @@ pub struct MatchProgress {
     pub job_id: String,
     pub done: u32,
     pub total: u32,
+    /// Position in the `tracks` the job was started with.
     pub index: u32,
     pub result: MatchResult,
 }
@@ -199,6 +204,8 @@ pub struct MatchProgress {
 #[serde(rename_all = "camelCase")]
 pub struct TransferProgress {
     pub job_id: String,
+    /// Position in `TransferPlan.items` (names are not unique).
+    pub index: u32,
     pub item: String,
     pub done: u32,
     pub total: u32,
@@ -254,7 +261,7 @@ pub struct ListeningReport {
     pub top_tracks: Vec<TopTrack>,
     /// Up to 50, by minutes.
     pub top_artists: Vec<TopArtist>,
-    /// Minutes per hour of day 0..24, in the timestamps' own time zone (UTC for extended history).
+    /// Minutes per hour of day 0..24, in the computer's time zone.
     pub by_hour: Vec<f64>,
     /// Minutes per weekday, Monday first.
     pub by_weekday: Vec<f64>,

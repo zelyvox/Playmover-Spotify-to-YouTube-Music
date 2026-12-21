@@ -348,18 +348,31 @@ impl<'a> Session<'a> {
 }
 
 impl Reader for Session<'_> {
-    /// GET with 401 -> refresh once, 429 -> Retry-After (max 5 retries).
+    /// GET with 401 -> refresh once, 429 -> Retry-After, dropped connection or
+    /// 5xx -> a short wait (max 5 retries together).
     /// Returns the status and body for any other response.
     async fn get_raw(&mut self, url: &str) -> AppResult<(u16, Value)> {
         let mut retries = 0;
         let mut refreshed = false;
         loop {
-            let resp = self
+            let sent = self
                 .http
                 .get(url)
                 .bearer_auth(&self.token.access_token)
                 .send()
-                .await?;
+                .await;
+            let resp = match sent {
+                Ok(r) if r.status().is_server_error() && retries < MAX_RETRIES => None,
+                Ok(r) => Some(r),
+                Err(_) if retries < MAX_RETRIES => None,
+                Err(e) => return Err(e.into()),
+            };
+            // A dropped connection or a 5xx: one hiccup must not end the read.
+            let Some(resp) = resp else {
+                retries += 1;
+                tokio::time::sleep(Duration::from_secs(retries.into())).await;
+                continue;
+            };
             let status = resp.status().as_u16();
             if status == 401 && !refreshed {
                 refreshed = true;

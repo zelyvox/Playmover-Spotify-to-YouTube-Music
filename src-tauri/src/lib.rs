@@ -103,6 +103,17 @@ async fn wipe_unused_profile(app: &AppHandle, st: &AppState) {
     }
 }
 
+/// Point the transfer records at the account that is signed in now.
+async fn use_account(st: &AppState, a: &YtmAccount) {
+    if let Some(id) = a.handle.as_deref().or(a.name.as_deref()) {
+        let mut s = st.store.lock().await;
+        if s.use_account(id) {
+            // Best effort: the transfer saves again and reports a failure.
+            let _ = s.save();
+        }
+    }
+}
+
 fn not_signed_in() -> AppError {
     AppError::Auth("not signed in to YouTube Music".into())
 }
@@ -302,6 +313,7 @@ async fn ytm_login_window(app: AppHandle, st: State<'_, AppState>) -> AppResult<
     st.bump_auth();
     save_ytm(&auth, "window")?;
     *st.ytm.write().await = Some(auth);
+    use_account(&st, &account).await;
     Ok(account)
 }
 
@@ -325,6 +337,7 @@ async fn ytm_connect(
         .await?;
     save_ytm(&auth, "headers")?;
     *st.ytm.write().await = Some(auth);
+    use_account(&st, &account).await;
     drop(guard);
     // Pasted headers replace any in-app session: clear that profile.
     wipe_unused_profile(&app, &st).await;
@@ -337,7 +350,10 @@ async fn ytm_status(app: AppHandle, st: State<'_, AppState>) -> AppResult<Option
         return Ok(None);
     }
     match ytm_client(&app, &st).await {
-        Ok((_, a)) => Ok(Some(a)),
+        Ok((_, a)) => {
+            use_account(&st, &a).await;
+            Ok(Some(a))
+        }
         Err(AppError::Auth(_)) => Ok(None),
         Err(e) => Err(e),
     }
@@ -385,6 +401,12 @@ async fn choose_match(
     transfer::choose(&st.store, &key, song).await
 }
 
+/// "Back to the automatic pick": forget a manual choice.
+#[tauri::command]
+async fn restore_match(st: State<'_, AppState>, result: MatchResult) -> AppResult<()> {
+    transfer::restore(&st.store, result).await
+}
+
 #[tauri::command]
 async fn sync_status(
     st: State<'_, AppState>,
@@ -404,9 +426,16 @@ async fn run_transfer(
     job_id: String,
     plan: TransferPlan,
 ) -> AppResult<TransferReport> {
-    let (client, _) = ytm_client(&app, &st).await?;
+    // Registered first: checking (and maybe refreshing) the session takes a
+    // while, and a cancel in that time must count.
     let cancel = st.jobs.start(&job_id);
-    let r = transfer::run_transfer(&app, &client, &st.store, cancel, &job_id, plan).await;
+    let r = match ytm_client(&app, &st).await {
+        Ok((client, account)) => {
+            use_account(&st, &account).await;
+            transfer::run_transfer(&app, &client, &st.store, cancel, &job_id, plan).await
+        }
+        Err(e) => Err(e),
+    };
     st.jobs.finish(&job_id);
     r
 }
@@ -446,10 +475,10 @@ async fn save_missing_report(
     Ok(Some(path.display().to_string()))
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 /// Set once the Spotify profile has been cleared on the way out.
 static EXIT_CLEARED: AtomicBool = AtomicBool::new(false);
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
@@ -490,6 +519,7 @@ pub fn run() {
             match_tracks,
             search_alternatives,
             choose_match,
+            restore_match,
             sync_status,
             run_transfer,
             cancel_job,

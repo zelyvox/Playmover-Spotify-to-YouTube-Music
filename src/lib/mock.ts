@@ -402,6 +402,19 @@ export async function chooseMatch(key: string, song: YtmSong | null): Promise<vo
   manual.set(key, song);
 }
 
+export async function restoreMatch(r: MatchResult): Promise<void> {
+  await sleep(60);
+  manual.delete(mkey(r.source));
+}
+
+// `?demo=search-error`: every fifth search fails the first time.
+const failOnce = new Set<string>();
+const searchFails = (k: string) =>
+  new URLSearchParams(location.search).get("demo") === "search-error" &&
+  hash(k) % 5 === 0 &&
+  !failOnce.has(k) &&
+  !!failOnce.add(k);
+
 export async function matchTracks(jobId: string, tracks: Track[]): Promise<MatchResult[]> {
   cancelled.delete(jobId);
   const out: MatchResult[] = [];
@@ -416,7 +429,9 @@ export async function matchTracks(jobId: string, tracks: Track[]): Promise<Match
     const base = fakeMatch(tracks[i]);
     const result: MatchResult = chosen !== undefined
       ? { ...base, best: chosen, status: chosen ? "matched" : "not_found", confidence: chosen ? 1 : 0, manual: true, cached: true }
-      : { ...base, cached };
+      : searchFails(k)
+        ? { ...base, best: null, alternatives: [], confidence: 0, status: "not_found", cached: false, searchFailed: true }
+        : { ...base, cached };
     out.push(result);
     emit<MatchProgress>("match-progress", { jobId, done: i + 1, total: tracks.length, index: i, result });
   }
@@ -436,13 +451,13 @@ export async function searchAlternatives(query: string): Promise<YtmSong[]> {
 export async function runTransfer(jobId: string, plan: TransferPlan): Promise<TransferReport> {
   cancelled.delete(jobId);
   const report: TransferReport = { items: [], cancelled: false };
-  for (const item of plan.items) {
+  for (const [index, item] of plan.items.entries()) {
     if (item.kind === "albums") {
       const albums = item.albums ?? [];
-      emit<TransferProgress>("transfer-progress", { jobId, item: item.name, done: 0, total: albums.length, message: "saving" });
+      emit<TransferProgress>("transfer-progress", { jobId, index, item: item.name, done: 0, total: albums.length, message: "saving" });
       await sleep(700);
       const missing = albums.filter((a) => a.title.includes("Demo"));
-      emit<TransferProgress>("transfer-progress", { jobId, item: item.name, done: albums.length, total: albums.length, message: "saving" });
+      emit<TransferProgress>("transfer-progress", { jobId, index, item: item.name, done: albums.length, total: albums.length, message: "saving" });
       report.items.push({
         kind: "albums",
         name: item.name,
@@ -454,11 +469,12 @@ export async function runTransfer(jobId: string, plan: TransferPlan): Promise<Tr
       });
       continue;
     }
-    const total = item.videoIds.length;
+    const total = new Set(item.videoIds).size;
     let added = 0;
     let failed = 0;
     emit<TransferProgress>("transfer-progress", {
       jobId,
+      index,
       item: item.name,
       done: 0,
       total,
@@ -478,6 +494,7 @@ export async function runTransfer(jobId: string, plan: TransferPlan): Promise<Tr
       failed += bad;
       emit<TransferProgress>("transfer-progress", {
         jobId,
+        index,
         item: item.name,
         done: i + batch,
         total,

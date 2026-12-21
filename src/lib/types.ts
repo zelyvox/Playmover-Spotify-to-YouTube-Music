@@ -74,6 +74,8 @@ export interface MatchResult {
   cached: boolean;
   /** The user picked (or skipped) this one by hand. */
   manual: boolean;
+  /** The search itself failed (network, rate limit); it can be tried again. */
+  searchFailed?: boolean;
 }
 
 export type PlanKind = "playlist" | "liked" | "albums";
@@ -85,7 +87,8 @@ export interface PlanItem {
   description: string | null;
   privacy: Privacy;
   videoIds: string[];
-  /** `MatchResult.key` for each entry of `videoIds` (same length). */
+  /** `MatchResult.key` for each entry of `videoIds` (same length). A video may
+   * repeat with another key: it is sent once, but every key counts as moved. */
   trackKeys: string[];
   /** Source `Playlist.id`; omitted for liked songs and virtual lists. */
   sourceId?: string | null;
@@ -125,6 +128,8 @@ export interface MatchProgress {
 
 export interface TransferProgress {
   jobId: string;
+  /** Position in `TransferPlan.items` (names are not unique). */
+  index: number;
   item: string;
   done: number;
   total: number;

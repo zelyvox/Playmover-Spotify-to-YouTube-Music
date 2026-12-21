@@ -83,6 +83,18 @@ fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
+/// The error for a non-2xx status other than 401/403. A 4xx is about this one
+/// request (a removed video, say), not about the connection: `Rejected`.
+fn status_error(endpoint: &str, code: u16) -> AppError {
+    match code {
+        429 => AppError::RateLimited(format!(
+            "YouTube Music is limiting requests ({endpoint}: HTTP 429). Wait a while, then retry."
+        )),
+        400..=499 => AppError::Rejected(format!("YouTube Music {endpoint}: HTTP {code}")),
+        _ => AppError::Network(format!("YouTube Music {endpoint}: HTTP {code}")),
+    }
+}
+
 /// `1.YYYYMMDD.01.00` for today's UTC date, as the web client sends.
 fn client_version() -> String {
     format!("1.{}.01.00", chrono::Utc::now().format("%Y%m%d"))
@@ -137,8 +149,19 @@ impl YtmClient {
                 Ok(resp) => {
                     let status = resp.status();
                     if status.is_success() {
-                        let bytes = read_capped(resp, MAX_BODY).await?;
-                        return Ok(serde_json::from_slice::<Value>(&bytes)?);
+                        match read_capped(resp, MAX_BODY).await {
+                            Ok(bytes) => return Ok(serde_json::from_slice::<Value>(&bytes)?),
+                            // The connection dropped halfway through the reply.
+                            Err(e @ AppError::Network(_)) if retry == Retry::Safe => {
+                                last = e;
+                                if attempt < MAX_TRIES {
+                                    tokio::time::sleep(delay).await;
+                                    delay = (delay * 2).min(Duration::from_secs(30));
+                                }
+                                continue;
+                            }
+                            Err(e) => return Err(e),
+                        }
                     }
                     if status.as_u16() == 401 || status.as_u16() == 403 {
                         return Err(AppError::Auth(
@@ -146,13 +169,7 @@ impl YtmClient {
                         ));
                     }
                     let code = status.as_u16();
-                    last = if code == 429 {
-                        AppError::RateLimited(format!(
-                            "YouTube Music is limiting requests ({endpoint}: HTTP 429). Wait a while, then retry."
-                        ))
-                    } else {
-                        AppError::Network(format!("YouTube Music {endpoint}: HTTP {code}"))
-                    };
+                    last = status_error(endpoint, code);
                     if !retry.on_status(code) {
                         return Err(last);
                     }
@@ -528,6 +545,14 @@ pub fn parse_song(r: &Value) -> Option<YtmSong> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn client_errors_are_rejections() {
+        assert!(matches!(status_error("like/like", 400), AppError::Rejected(_)));
+        assert!(matches!(status_error("like/like", 404), AppError::Rejected(_)));
+        assert!(matches!(status_error("like/like", 429), AppError::RateLimited(_)));
+        assert!(matches!(status_error("like/like", 503), AppError::Network(_)));
+    }
 
     #[test]
     fn push_capped_under_limit() {

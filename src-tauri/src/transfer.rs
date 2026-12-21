@@ -17,6 +17,11 @@ use crate::store::{CachedMatch, PlaylistSync, Store};
 use crate::ytmusic::client::{ADD_BATCH, YtmClient};
 
 const SEARCH_CONCURRENCY: usize = 4;
+/// Failed searches in a row after which the rest is not even tried (offline).
+const MAX_SEARCH_FAILS: u32 = 8;
+/// Refused songs in a row after which an item stops: the list or the account
+/// is the problem then, not the songs.
+const MAX_REJECTS: u32 = 10;
 
 #[derive(Default)]
 pub struct Jobs {
@@ -52,6 +57,7 @@ fn from_cache(key: &str, t: &Track, c: &CachedMatch) -> MatchResult {
         alternatives: c.alternatives.clone(),
         cached: true,
         manual: c.manual,
+        search_failed: false,
     }
 }
 
@@ -66,6 +72,7 @@ fn search_failed(key: &str, t: &Track) -> MatchResult {
         alternatives: Vec::new(),
         cached: false,
         manual: false,
+        search_failed: true,
     }
 }
 
@@ -93,13 +100,15 @@ pub async fn match_tracks(
     // Searches go out anonymously: they need no login and do not touch the user's account.
     let search = YtmClient::new(http.clone(), None);
     let mut order = Vec::new();
-    let mut unique: Vec<(String, Track)> = Vec::new();
+    // With each track's position in `tracks`: the UI maps results by it, and
+    // it is not the position in `unique` once two tracks share a key.
+    let mut unique: Vec<(usize, String, Track)> = Vec::new();
     let mut seen = HashSet::new();
-    for t in tracks {
+    for (i, t) in tracks.into_iter().enumerate() {
         let k = track_key(&t);
         order.push(k.clone());
         if seen.insert(k.clone()) {
-            unique.push((k, t));
+            unique.push((i, k, t));
         }
     }
     let total = unique.len() as u32;
@@ -108,7 +117,7 @@ pub async fn match_tracks(
     let mut todo = Vec::new();
     {
         let s = store.lock().await;
-        for (i, (k, t)) in unique.iter().enumerate() {
+        for (i, k, t) in &unique {
             if let Some(c) = s.data.matches.get(k) {
                 let r = from_cache(k, t, c);
                 done += 1;
@@ -118,28 +127,35 @@ pub async fn match_tracks(
                         job_id: job_id.into(),
                         done,
                         total,
-                        index: i as u32,
+                        index: *i as u32,
                         result: r.clone(),
                     },
                 );
                 results.insert(k.clone(), r);
             } else {
-                todo.push((i, k.clone(), t.clone()));
+                todo.push((*i, k.clone(), t.clone()));
             }
         }
     }
     let had_cached = !results.is_empty();
 
+    // Set once searching is pointless (rate limited, offline): each further
+    // track would only spend its retries, for hours on a large library.
+    let give_up = Arc::new(AtomicBool::new(false));
     let mut stream = stream::iter(todo)
         .map(|(i, k, t)| {
             let search = search.clone();
             let cancel = cancel.clone();
+            let give_up = give_up.clone();
             async move {
                 if cancel.load(Ordering::SeqCst) {
-                    return (i, k, t, Err(AppError::Cancelled));
+                    return (i, k, t, Some(Err(AppError::Cancelled)));
+                }
+                if give_up.load(Ordering::SeqCst) {
+                    return (i, k, t, None);
                 }
                 let r = match_one(&search, &t).await;
-                (i, k, t, r)
+                (i, k, t, Some(r))
             }
         })
         .buffer_unordered(SEARCH_CONCURRENCY);
@@ -147,10 +163,13 @@ pub async fn match_tracks(
     let mut first_error = None;
     let mut searched_ok = false;
     let mut since_save = 0;
+    let mut fails_in_row = 0;
     while let Some((i, k, t, r)) = stream.next().await {
         let r = match r {
-            Ok(r) => {
+            None => search_failed(&k, &t),
+            Some(Ok(r)) => {
                 searched_ok = true;
+                fails_in_row = 0;
                 let mut s = store.lock().await;
                 s.data.matches.insert(
                     k.clone(),
@@ -164,13 +183,19 @@ pub async fn match_tracks(
                 );
                 since_save += 1;
                 if since_save >= 25 {
-                    s.save()?;
+                    // Only the memory for later runs: a full disk must not
+                    // throw away what was just matched.
+                    let _ = s.save();
                     since_save = 0;
                 }
                 r
             }
-            Err(AppError::Cancelled) => continue,
-            Err(e) => {
+            Some(Err(AppError::Cancelled)) => continue,
+            Some(Err(e)) => {
+                fails_in_row += 1;
+                if fails_in_row >= MAX_SEARCH_FAILS || matches!(e, AppError::RateLimited(_)) {
+                    give_up.store(true, Ordering::SeqCst);
+                }
                 first_error.get_or_insert(e);
                 // Shown as not found, but not remembered: the next run searches it again.
                 search_failed(&k, &t)
@@ -189,7 +214,7 @@ pub async fn match_tracks(
         );
         results.insert(k, r);
     }
-    store.lock().await.save()?;
+    let _ = store.lock().await.save();
     if cancel.load(Ordering::SeqCst) {
         return Err(AppError::Cancelled);
     }
@@ -206,15 +231,21 @@ pub async fn match_tracks(
         .collect())
 }
 
+/// The candidates to keep next to the user's pick: the earlier best first (it
+/// would be lost otherwise), without the pick itself or repeats.
+fn other_candidates(prev: Option<&CachedMatch>, pick: Option<&YtmSong>) -> Vec<YtmSong> {
+    let mut seen: HashSet<&str> = pick.iter().map(|p| p.video_id.as_str()).collect();
+    prev.into_iter()
+        .flat_map(|c| c.song.iter().chain(&c.alternatives))
+        .filter(|s| seen.insert(&s.video_id))
+        .cloned()
+        .collect()
+}
+
 /// Remember the user's own pick (or skip) for a track.
 pub async fn choose(store: &Mutex<Store>, key: &str, song: Option<YtmSong>) -> AppResult<()> {
     let mut s = store.lock().await;
-    let alternatives = s
-        .data
-        .matches
-        .get(key)
-        .map(|c| c.alternatives.clone())
-        .unwrap_or_default();
+    let alternatives = other_candidates(s.data.matches.get(key), song.as_ref());
     let status = if song.is_some() {
         MatchStatus::Matched
     } else {
@@ -233,17 +264,48 @@ pub async fn choose(store: &Mutex<Store>, key: &str, song: Option<YtmSong>) -> A
     s.save()
 }
 
-fn progress(app: &AppHandle, job: &str, item: &str, done: u32, total: u32, message: &str) {
-    let _ = app.emit(
-        "transfer-progress",
-        TransferProgress {
-            job_id: job.into(),
-            item: item.into(),
-            done,
-            total,
-            message: message.into(),
-        },
-    );
+/// Take a manual pick back: remember the match as it was before it.
+pub async fn restore(store: &Mutex<Store>, r: MatchResult) -> AppResult<()> {
+    let mut s = store.lock().await;
+    if r.search_failed {
+        s.data.matches.remove(&r.key);
+    } else {
+        s.data.matches.insert(
+            r.key,
+            CachedMatch {
+                song: r.best,
+                status: r.status,
+                confidence: r.confidence,
+                manual: r.manual,
+                alternatives: r.alternatives,
+            },
+        );
+    }
+    s.save()
+}
+
+/// Which item of which job a progress event is about.
+struct Reporter<'a> {
+    app: &'a AppHandle,
+    job: &'a str,
+    index: u32,
+    item: &'a str,
+}
+
+impl Reporter<'_> {
+    fn send(&self, done: u32, total: u32, message: &str) {
+        let _ = self.app.emit(
+            "transfer-progress",
+            TransferProgress {
+                job_id: self.job.into(),
+                index: self.index,
+                item: self.item.into(),
+                done,
+                total,
+                message: message.into(),
+            },
+        );
+    }
 }
 
 /// One entry per distinct video id (first-seen order) with every source key
@@ -329,17 +391,21 @@ pub async fn run_transfer(
         items: Vec::new(),
         cancelled: false,
     };
-    for item in plan.items {
+    for (index, item) in plan.items.iter().enumerate() {
         if cancel.load(Ordering::SeqCst) {
             report.cancelled = true;
             break;
         }
+        let to = Reporter {
+            app,
+            job: job_id,
+            index: index as u32,
+            item: &item.name,
+        };
         let out = match item.kind {
-            PlanKind::Liked => transfer_liked(app, client, store, &cancel, job_id, &item).await,
-            PlanKind::Playlist => {
-                transfer_playlist(app, client, store, &cancel, job_id, &item).await
-            }
-            PlanKind::Albums => transfer_albums(app, client, store, &cancel, job_id, &item).await,
+            PlanKind::Liked => transfer_liked(&to, client, store, &cancel, item).await,
+            PlanKind::Playlist => transfer_playlist(&to, client, store, &cancel, item).await,
+            PlanKind::Albums => transfer_albums(&to, client, store, &cancel, item).await,
         };
         match out.flow {
             Flow::Next => report.items.push(out.report),
@@ -357,16 +423,17 @@ pub async fn run_transfer(
             }
         }
     }
-    store.lock().await.save()?;
+    // Every item saved already and carries its own error; the report of what
+    // was moved must not get lost to a failing save here.
+    let _ = store.lock().await.save();
     Ok(report)
 }
 
 async fn transfer_liked(
-    app: &AppHandle,
+    to: &Reporter<'_>,
     client: &YtmClient,
     store: &Mutex<Store>,
     cancel: &AtomicBool,
-    job: &str,
     item: &PlanItem,
 ) -> Outcome {
     let mut rep = ItemReport {
@@ -384,6 +451,8 @@ async fn transfer_liked(
         .collect();
     let total = todo.len() as u32;
     let mut stop = None;
+    let mut rejects = 0;
+    to.send(0, total, "liking");
     for (i, (vid, keys)) in todo.iter().enumerate() {
         if cancel.load(Ordering::SeqCst) {
             stop = Some(AppError::Cancelled);
@@ -392,7 +461,13 @@ async fn transfer_liked(
         match client.like(vid).await {
             Ok(()) => {
                 rep.added += 1;
+                rejects = 0;
                 store.lock().await.data.liked.extend(keys.iter().cloned());
+            }
+            // Only this video (removed, blocked): the others can still go.
+            Err(AppError::Rejected(_)) if rejects + 1 < MAX_REJECTS => {
+                rejects += 1;
+                rep.failed += 1;
             }
             // Retries are spent (or the session is gone): stop this item.
             Err(e) => {
@@ -401,7 +476,7 @@ async fn transfer_liked(
             }
         }
         if (i + 1) % 10 == 0 || i + 1 == todo.len() {
-            progress(app, job, &item.name, i as u32 + 1, total, "liking");
+            to.send(i as u32 + 1, total, "liking");
             if let Err(e) = store.lock().await.save() {
                 stop = Some(e);
                 break;
@@ -416,11 +491,10 @@ async fn transfer_liked(
 /// Find each saved album on YT Music and save it to the library. Albums
 /// that are not found go to `missing_albums` (shown in the missing report).
 async fn transfer_albums(
-    app: &AppHandle,
+    to: &Reporter<'_>,
     client: &YtmClient,
     store: &Mutex<Store>,
     cancel: &AtomicBool,
-    job: &str,
     item: &PlanItem,
 ) -> Outcome {
     let mut rep = ItemReport {
@@ -443,6 +517,7 @@ async fn transfer_albums(
         .collect();
     let total = todo.len() as u32;
     let mut stop = None;
+    to.send(0, total, "saving");
     for (i, (album, key)) in todo.iter().enumerate() {
         if cancel.load(Ordering::SeqCst) {
             stop = Some(AppError::Cancelled);
@@ -477,7 +552,7 @@ async fn transfer_albums(
             }
         }
         if (i + 1) % 10 == 0 || i + 1 == todo.len() {
-            progress(app, job, &item.name, i as u32 + 1, total, "saving");
+            to.send(i as u32 + 1, total, "saving");
             if let Err(e) = store.lock().await.save() {
                 stop = Some(e);
                 break;
@@ -490,11 +565,10 @@ async fn transfer_albums(
 }
 
 async fn transfer_playlist(
-    app: &AppHandle,
+    to: &Reporter<'_>,
     client: &YtmClient,
     store: &Mutex<Store>,
     cancel: &AtomicBool,
-    job: &str,
     item: &PlanItem,
 ) -> Outcome {
     let mut rep = ItemReport {
@@ -517,7 +591,7 @@ async fn transfer_playlist(
             p.yt_playlist_id.clone()
         }
         _ => {
-            progress(app, job, &item.name, 0, todo.len() as u32, "creating");
+            to.send(0, todo.len() as u32, "creating");
             let desc = item.description.clone().unwrap_or_default();
             match client
                 .create_playlist(&item.name, &desc, item.privacy)
@@ -532,6 +606,8 @@ async fn transfer_playlist(
     let total = todo.len() as u32;
     let mut done_keys: Vec<String> = Vec::new();
     let mut stop = None;
+    let mut rejects = 0;
+    to.send(0, total, "adding");
     'chunks: for chunk in todo.chunks(ADD_BATCH) {
         if cancel.load(Ordering::SeqCst) {
             stop = Some(AppError::Cancelled);
@@ -541,6 +617,7 @@ async fn transfer_playlist(
         match client.add_batch(&playlist_id, &ids).await {
             Ok(()) => {
                 rep.added += chunk.len() as u32;
+                rejects = 0;
                 done_keys.extend(chunk.iter().flat_map(|(_, k)| k.iter().cloned()));
             }
             // The server answered but refused the batch: isolate the bad entry, one by one.
@@ -556,9 +633,13 @@ async fn transfer_playlist(
                     {
                         Ok(()) => {
                             rep.added += 1;
+                            rejects = 0;
                             done_keys.extend(keys.iter().cloned());
                         }
-                        Err(AppError::Rejected(_)) => rep.failed += 1,
+                        Err(AppError::Rejected(_)) if rejects + 1 < MAX_REJECTS => {
+                            rejects += 1;
+                            rep.failed += 1;
+                        }
                         Err(e) => {
                             stop = Some(e);
                             break 'chunks;
@@ -572,14 +653,7 @@ async fn transfer_playlist(
                 break;
             }
         }
-        progress(
-            app,
-            job,
-            &item.name,
-            rep.added + rep.failed,
-            total,
-            "adding",
-        );
+        to.send(rep.added + rep.failed, total, "adding");
     }
     let saved = record(store, item, &playlist_id, &done_keys, append).await;
     finish(rep, stop, saved, total)
@@ -639,6 +713,15 @@ fn csv_err<E>(_: E) -> AppError {
     AppError::Storage("could not write CSV".into())
 }
 
+/// A CSV file that starts with a UTF-8 mark: without it Excel reads "Şarkı"
+/// in the system's old code page and shows garbage.
+fn csv_file(path: &std::path::Path) -> AppResult<csv::Writer<std::fs::File>> {
+    use std::io::Write;
+    let mut f = std::fs::File::create(path).map_err(csv_err)?;
+    f.write_all("\u{FEFF}".as_bytes()).map_err(csv_err)?;
+    Ok(csv::Writer::from_writer(f))
+}
+
 fn write_row<W: std::io::Write>(w: &mut csv::Writer<W>, cells: &[&str]) -> AppResult<()> {
     w.write_record(cells.iter().map(|c| csv_safe(c).into_owned()))
         .map_err(csv_err)
@@ -648,7 +731,7 @@ pub fn save_report_csv(path: &std::path::Path, report: &TransferReport) -> AppRe
     if extension(path) != "csv" {
         return Err(AppError::Input("the report file must end in .csv".into()));
     }
-    let mut w = csv::Writer::from_path(path).map_err(csv_err)?;
+    let mut w = csv_file(path)?;
     write_row(
         &mut w,
         &["kind", "name", "playlist_url", "added", "failed", "error"],
@@ -702,7 +785,7 @@ pub fn save_missing_report(path: &std::path::Path, rows: &[MissingRow]) -> AppRe
         ));
     }
     if ext == "csv" {
-        let mut w = csv::Writer::from_path(path).map_err(csv_err)?;
+        let mut w = csv_file(path)?;
         write_row(
             &mut w,
             &["title", "artists", "playlist", "reason", "search_url"],
@@ -920,9 +1003,64 @@ mod tests {
         assert!(
             std::fs::read_to_string(&csvp)
                 .unwrap()
-                .starts_with("title,artists")
+                .starts_with("\u{FEFF}title,artists")
         );
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn song(id: &str) -> YtmSong {
+        YtmSong {
+            video_id: id.into(),
+            title: id.into(),
+            artists: vec![],
+            album: None,
+            duration_ms: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn manual_pick_keeps_the_other_candidates_and_can_be_taken_back() {
+        let path = std::env::temp_dir().join(format!("nakil-pick-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let store = Mutex::new(Store::open(&path));
+        let auto = MatchResult {
+            best: Some(song("best")),
+            status: MatchStatus::Uncertain,
+            confidence: 0.6,
+            alternatives: vec![song("b"), song("c")],
+            search_failed: false,
+            ..search_failed("k", &Track {
+                title: "T".into(),
+                artists: vec![],
+                album: None,
+                duration_ms: None,
+                isrc: None,
+                uri: None,
+            })
+        };
+        restore(&store, auto.clone()).await.unwrap();
+        let ids = |c: &CachedMatch| -> Vec<String> {
+            c.alternatives.iter().map(|s| s.video_id.clone()).collect()
+        };
+
+        choose(&store, "k", Some(song("b"))).await.unwrap();
+        {
+            let s = store.lock().await;
+            let c = &s.data.matches["k"];
+            assert!(c.manual);
+            assert_eq!(c.song.as_ref().unwrap().video_id, "b");
+            assert_eq!(ids(c), ["best", "c"]);
+        }
+        choose(&store, "k", None).await.unwrap();
+        assert_eq!(ids(&store.lock().await.data.matches["k"]), ["b", "best", "c"]);
+
+        restore(&store, auto).await.unwrap();
+        let s = store.lock().await;
+        let c = &s.data.matches["k"];
+        assert!(!c.manual);
+        assert_eq!(c.status, MatchStatus::Uncertain);
+        assert_eq!(c.song.as_ref().unwrap().video_id, "best");
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]
@@ -939,6 +1077,7 @@ mod tests {
         assert_eq!(r.key, "k");
         assert_eq!(r.status, MatchStatus::NotFound);
         assert!(r.best.is_none() && r.alternatives.is_empty() && !r.cached && !r.manual);
+        assert!(r.search_failed);
         assert_eq!(r.confidence, 0.0);
     }
 }

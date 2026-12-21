@@ -391,6 +391,11 @@ fn parse_playlists(root: &Value, lib: &mut Library, ids: &mut PlaylistIds) {
     }
 }
 
+/// Spotify writes play times in UTC; "busiest hour" means the user's clock.
+fn to_zone<Tz: chrono::TimeZone>(utc: NaiveDateTime, tz: &Tz) -> NaiveDateTime {
+    utc.and_utc().with_timezone(tz).naive_local()
+}
+
 fn parse_account_history(root: &Value, out: &mut Vec<Play>) {
     let Some(rows) = root.as_array() else { return };
     for r in rows {
@@ -408,7 +413,7 @@ fn parse_account_history(root: &Value, out: &mut Vec<Play>) {
             artist,
             album: None,
             uri: None,
-            end,
+            end: to_zone(end, &chrono::Local),
             ms,
         });
     }
@@ -430,7 +435,7 @@ fn parse_extended_history(root: &Value, out: &mut Vec<Play>) {
             artist,
             album: s(r, "master_metadata_album_album_name"),
             uri: s(r, "spotify_track_uri"),
-            end,
+            end: to_zone(end, &chrono::Local),
             ms,
         });
     }
@@ -450,6 +455,13 @@ mod tests {
         r#"[{"endTime":"2024-01-31 22:15","artistName":"A","trackName":"T1","msPlayed":200000}]"#;
     const EXT: &str = r#"[{"ts":"2024-01-31T22:15:03Z","ms_played":100000,"master_metadata_track_name":"T1","master_metadata_album_artist_name":"A","master_metadata_album_album_name":"Al","spotify_track_uri":"spotify:track:1"},
         {"ts":"2024-02-01T10:00:00Z","ms_played":5000,"master_metadata_track_name":null,"episode_name":"pod"}]"#;
+
+    #[test]
+    fn play_times_move_to_the_users_zone() {
+        let utc = NaiveDateTime::parse_from_str("2024-01-31 22:15", "%Y-%m-%d %H:%M").unwrap();
+        let istanbul = chrono::FixedOffset::east_opt(3 * 3600).unwrap();
+        assert_eq!(to_zone(utc, &istanbul).to_string(), "2024-02-01 01:15:00");
+    }
 
     fn check(d: &ExportData) {
         assert_eq!(d.library.liked.len(), 1);

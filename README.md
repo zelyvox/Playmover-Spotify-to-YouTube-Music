@@ -52,7 +52,10 @@ The interface is in Turkish or English (Settings). Shown with sample data.
 
 ## Privacy
 
-Credentials are kept only in Windows Credential Manager. The app talks to
+Saved sign-ins are kept in Windows Credential Manager. If you sign in to
+YouTube Music inside the app, that window's browser data (Google's cookies)
+also stays in the app's data folder on your computer, so the session can be
+renewed; disconnecting YouTube Music in the app deletes both. The app talks to
 Spotify, YouTube Music and the update endpoint — nothing else, and it sends
 no telemetry.
 

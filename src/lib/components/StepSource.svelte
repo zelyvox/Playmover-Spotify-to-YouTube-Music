@@ -139,6 +139,8 @@
       app.setLibrary(lib, "web");
       loaded(lib);
     } catch (e) {
+      // Signed out on Spotify's side: the app no longer holds a session.
+      if (api.toAppError(e).kind === "auth") webAccount = null;
       app.error(e, t("src.web.loadError"));
     } finally {
       webBusy = "";

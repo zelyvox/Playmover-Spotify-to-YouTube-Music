@@ -17,7 +17,8 @@
 //! We never read cookies, and never from the user's own browsers.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rand::Rng;
@@ -50,6 +51,10 @@ const MAX_RETRIES: u32 = 6;
 const EXPIRY_MARGIN_MS: u64 = 60_000;
 const PAGE: u64 = 50;
 const PLAYLIST_PAGE: u64 = 100;
+/// Hard stop for one list, whatever total Spotify reports.
+const MAX_PAGES: u32 = 1000;
+/// Folder-name prefix of the sign-in window's browser profiles.
+const PROFILE_PREFIX: &str = "spotify-webview";
 
 /// Query names the reader needs.
 const OP_LIBRARY: &str = "libraryV3";
@@ -78,6 +83,10 @@ macro_rules! dlog {
 }
 
 static HIDDEN_SEQ: AtomicU64 = AtomicU64::new(0);
+/// This run's profile folder name: a fresh one every run, so a profile an
+/// earlier run could not delete is never signed in again.
+static RUN_PROFILE: OnceLock<String> = OnceLock::new();
+static PROFILE_USED: AtomicBool = AtomicBool::new(false);
 static LOGIN_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Exact hosts the window may navigate to (top level, https, default port).
@@ -333,31 +342,50 @@ fn hidden_label() -> String {
     )
 }
 
-fn profile_path(app: &AppHandle) -> AppResult<std::path::PathBuf> {
-    Ok(app
-        .path()
+fn data_root(app: &AppHandle) -> AppResult<std::path::PathBuf> {
+    app.path()
         .app_local_data_dir()
-        .map_err(|_| AppError::Storage("no app data folder".into()))?
-        .join("spotify-webview"))
+        .map_err(|_| AppError::Storage("no app data folder".into()))
 }
 
 fn profile_dir(app: &AppHandle) -> AppResult<std::path::PathBuf> {
-    let dir = profile_path(app)?;
+    let name = RUN_PROFILE.get_or_init(|| {
+        format!(
+            "{PROFILE_PREFIX}-{:016x}",
+            rand::thread_rng().gen_range(0..u64::MAX)
+        )
+    });
+    let dir = data_root(app)?.join(name);
     std::fs::create_dir_all(&dir)?;
+    PROFILE_USED.store(true, Ordering::SeqCst);
     Ok(dir)
 }
 
-/// Deletes the sign-in window's browser profile (Spotify's cookies), so a
-/// Spotify session never outlives one run of the app. Called at start-up,
-/// before any window uses the folder (this also covers a crash), and again
-/// on exit, where the web view may still hold files: best effort there.
-pub fn wipe_profile(app: &AppHandle) {
-    let Ok(dir) = profile_path(app) else { return };
-    match std::fs::remove_dir_all(&dir) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_e) => {
-            dlog!("could not remove the sign-in profile: {_e}");
+/// Whether this run opened a Spotify window (and so has a profile to clear).
+pub fn profile_used() -> bool {
+    PROFILE_USED.load(Ordering::SeqCst)
+}
+
+/// Deletes every sign-in profile folder (Spotify's cookies) it can. At
+/// start-up nothing uses them yet, so this removes whatever an earlier run
+/// left (a crash, a restart, a folder the web view still held at exit). On
+/// exit it is best effort; the profile was cleared through the web view
+/// before (see `sign_out`), and a folder still locked is swept next start.
+pub fn sweep_profiles(app: &AppHandle) {
+    let Ok(root) = data_root(app) else { return };
+    let Ok(entries) = std::fs::read_dir(&root) else {
+        return;
+    };
+    for e in entries.flatten() {
+        let is_profile = e
+            .file_name()
+            .to_str()
+            .is_some_and(|n| n.starts_with(PROFILE_PREFIX));
+        if is_profile
+            && e.file_type().is_ok_and(|t| t.is_dir())
+            && let Err(_e) = std::fs::remove_dir_all(e.path())
+        {
+            dlog!("could not remove a sign-in profile: {_e}");
         }
     }
 }
@@ -405,7 +433,12 @@ async fn read_raw(win: &WebviewWindow) -> String {
     }
 }
 
+/// Reads only from the Spotify player itself: another allowed page (a
+/// Google, Apple or Facebook sign-in step) could define the same function.
 async fn read_capture(win: &WebviewWindow) -> Capture {
+    if !on_player(win) {
+        return Capture::default();
+    }
     parse_capture(&read_raw(win).await)
 }
 
@@ -544,7 +577,7 @@ pub async fn login(
         tokio::time::sleep(POLL).await;
     };
     // Signed in: tell the main window, which shows "getting your library ready".
-    let _ = app.emit("spotify-web-stage", "learning");
+    let _ = app.emit_to("main", "spotify-web-stage", "learning");
     learn(app, &win, &mut session).await;
     let _ = win.destroy();
     let mut r = PathReader::new(app, http, session);
@@ -732,7 +765,8 @@ impl<'a> PathReader<'a> {
         mut each: impl FnMut(&Value),
     ) -> AppResult<()> {
         let mut offset = 0u64;
-        loop {
+        let mut last_first: Option<String> = None;
+        for _ in 0..MAX_PAGES {
             let mut vars = op.vars.clone();
             if !vars.is_object() {
                 vars = json!({});
@@ -750,12 +784,25 @@ impl<'a> PathReader<'a> {
                     "unexpected reply from Spotify ({name})"
                 )));
             };
+            // The same page again means paging is not honoured: stop
+            // rather than add the same tracks over and over.
+            let first = items.first().map(Value::to_string);
+            if first.is_some() && first == last_first {
+                return Ok(());
+            }
+            last_first = first;
             items.iter().for_each(&mut each);
             offset += items.len() as u64;
-            if items.is_empty() || total.is_none_or(|t| offset >= t) {
+            let more = match total {
+                Some(t) => offset < t,
+                // No total: a full page may have a next one.
+                None => items.len() as u64 >= page,
+            };
+            if items.is_empty() || !more {
                 return Ok(());
             }
         }
+        Err(AppError::Parse(format!("list too long ({name})")))
     }
 }
 
@@ -863,6 +910,11 @@ enum LibItem {
     Other,
 }
 
+/// A Spotify base-62 id (22 characters).
+fn is_spotify_id(id: &str) -> bool {
+    id.len() == 22 && id.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
 /// One entry of `libraryV3`.
 fn lib_item(it: &Value) -> LibItem {
     let item = it.get("item").unwrap_or(it);
@@ -880,6 +932,9 @@ fn lib_item(it: &Value) -> LibItem {
         .map(str::trim)
         .filter(|s| !s.is_empty());
     if let Some(id) = uri.strip_prefix("spotify:playlist:") {
+        if !is_spotify_id(id) {
+            return LibItem::Other;
+        }
         return LibItem::Playlist {
             id: id.to_string(),
             name: name.unwrap_or("Untitled").to_string(),
@@ -1200,7 +1255,7 @@ mod tests {
         let reply = json!({"data": {"me": {"libraryV3": {
             "availableFilters": [{"id": "a"}],
             "items": [
-                {"item": {"_uri": "spotify:playlist:P1", "data": {"name": "Mine", "ownerV2": {"data": {"name": "Me"}}}}},
+                {"item": {"_uri": "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M", "data": {"name": "Mine", "ownerV2": {"data": {"name": "Me"}}}}},
                 {"item": {"_uri": "spotify:album:A1", "data": {"name": "Rec", "artists": {"items": [{"profile": {"name": "Band"}}]}}}},
                 {"item": {"_uri": "spotify:artist:X", "data": {"name": "Artist"}}},
                 {"item": {"_uri": "spotify:collection:tracks", "data": {}}}
@@ -1212,7 +1267,7 @@ mod tests {
         assert_eq!(total, Some(4));
         assert_eq!(items.len(), 4);
         assert!(matches!(lib_item(&items[0]),
-            LibItem::Playlist { ref id, ref name, ref owner, .. } if id == "P1" && name == "Mine" && owner.as_deref() == Some("Me")));
+            LibItem::Playlist { ref id, ref name, ref owner, .. } if id == "37i9dQZF1DXcBWIGoYBM5M" && name == "Mine" && owner.as_deref() == Some("Me")));
         assert!(matches!(lib_item(&items[1]),
             LibItem::Album(ref a) if a.title == "Rec" && a.artists == vec!["Band".to_string()]));
         assert!(matches!(lib_item(&items[2]), LibItem::Other));
@@ -1221,16 +1276,35 @@ mod tests {
     }
 
     #[test]
+    fn playlist_ids_must_be_spotify_ids() {
+        assert!(is_spotify_id("37i9dQZF1DXcBWIGoYBM5M"));
+        for bad in [
+            "P1",
+            "__proto__",
+            "37i9dQZF1DXcBWIGoYBM5",
+            "37i9dQZF1DXcBWIGoYBM5M/x",
+            "37i9dQZF1DXcBWIGoYBM-M",
+        ] {
+            assert!(!is_spotify_id(bad), "{bad}");
+            let it =
+                json!({"item": {"_uri": format!("spotify:playlist:{bad}"), "data": {"name": "X"}}});
+            assert!(matches!(lib_item(&it), LibItem::Other), "{bad}");
+        }
+    }
+
+    #[test]
     fn playlist_cover_only_from_spotify_hosts() {
         let item = |url: &str| {
-            json!({"item": {"_uri": "spotify:playlist:P1", "data": {
+            json!({"item": {"_uri": "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M", "data": {
                 "name": "Mine",
                 "images": {"items": [{"sources": [{"url": url, "width": 300}]}]}
             }}})
         };
         assert!(matches!(lib_item(&item("https://i.scdn.co/image/abc")),
             LibItem::Playlist { image: Some(ref u), .. } if u == "https://i.scdn.co/image/abc"));
-        assert!(matches!(lib_item(&item("https://evil.example/x.jpg")),
-            LibItem::Playlist { image: None, .. }));
+        assert!(matches!(
+            lib_item(&item("https://evil.example/x.jpg")),
+            LibItem::Playlist { image: None, .. }
+        ));
     }
 }

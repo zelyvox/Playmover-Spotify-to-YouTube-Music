@@ -8,7 +8,7 @@ pub mod transfer;
 pub mod ytmusic;
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use tauri::{AppHandle, Manager, RunEvent, State};
 use tauri_plugin_dialog::DialogExt;
@@ -258,9 +258,20 @@ async fn spotify_web_load(app: AppHandle, st: State<'_, AppState>) -> AppResult<
     let session = slot
         .take()
         .ok_or_else(|| AppError::Auth("not signed in to Spotify".into()))?;
-    let (lib, session) = spotify::web::load_library(&app, &st.http, session).await?;
-    *slot = Some(session);
-    Ok(lib)
+    let kept = session.clone();
+    match spotify::web::load_library(&app, &st.http, session).await {
+        Ok((lib, session)) => {
+            *slot = Some(session);
+            Ok(lib)
+        }
+        // Signed out on Spotify's side: the session is gone for good.
+        Err(e @ AppError::Auth(_)) => Err(e),
+        // Rate limit, network, an odd reply: keep it for "Reload".
+        Err(e) => {
+            *slot = Some(kept);
+            Err(e)
+        }
+    }
 }
 
 #[tauri::command]
@@ -436,6 +447,9 @@ async fn save_missing_report(
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// Set once the Spotify profile has been cleared on the way out.
+static EXIT_CLEARED: AtomicBool = AtomicBool::new(false);
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
@@ -444,7 +458,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             // No Spotify web session carries over from an earlier run.
-            spotify::web::wipe_profile(app.handle());
+            spotify::web::sweep_profiles(app.handle());
             let state = AppState {
                 http: http_client(),
                 store: Mutex::new(Store::open(&store_path(app.handle()))),
@@ -484,9 +498,21 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
-        .run(|app, event| {
-            if let RunEvent::Exit = event {
-                spotify::web::wipe_profile(app);
+        .run(|app, event| match event {
+            // Clear the Spotify profile through the web view (the folder
+            // itself is still locked by it), then exit for real.
+            RunEvent::ExitRequested { api, .. }
+                if spotify::web::profile_used() && !EXIT_CLEARED.swap(true, Ordering::SeqCst) =>
+            {
+                api.prevent_exit();
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let clear = spotify::web::sign_out(&app);
+                    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), clear).await;
+                    app.exit(0);
+                });
             }
+            RunEvent::Exit => spotify::web::sweep_profiles(app),
+            _ => {}
         });
 }

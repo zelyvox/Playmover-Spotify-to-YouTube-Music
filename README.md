@@ -30,7 +30,7 @@ no telemetry.
 **Spotify sign-in is unofficial.** It reads your library the way the
 Spotify web player does, through endpoints Spotify does not document or
 support, and it may stop working at any time; the data export always
-works. It only reads, one request at a time with pauses. Your password is
+works. Nakil's own requests only read, one at a time with pauses. Your password is
 typed on Spotify's own page and never reaches Nakil; the player's token
 stays in memory, and the sign-in window's browser data (Spotify's cookies)
 is deleted when you sign out and whenever Nakil starts or closes. Nakil is

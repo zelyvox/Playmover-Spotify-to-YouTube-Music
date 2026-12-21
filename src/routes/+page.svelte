@@ -54,7 +54,7 @@
   let searchEl: HTMLInputElement | undefined = $state();
   const hasSearch = $derived(app.view === "wizard" && app.step === 2);
   // Pages that use the whole window instead of the centred column.
-  const wide = $derived(app.view === "wizard" && app.step === 2);
+  const wide = $derived(app.view === "report" || app.step >= 2);
 
   let main: HTMLElement | undefined = $state();
 

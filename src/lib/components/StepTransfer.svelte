@@ -1,11 +1,14 @@
 <script lang="ts">
-  import { fly, slide } from "svelte/transition";
+  // Transfer step, Argus layout: tiles (the plan, then the result), one table
+  // of the plan's items (options, then live progress, then the outcome), and
+  // a side pane (tips, then overall progress, then the missing report).
+  import { fly, fade } from "svelte/transition";
   import { dur, stagger, easeOut } from "$lib/motion.svelte";
   import { app } from "$lib/state.svelte";
   import * as api from "$lib/api";
   import { updater } from "$lib/updater.svelte";
-  import { t, num, type Key } from "$lib/i18n/index.svelte";
-  import type { MissingRow, Privacy } from "$lib/types";
+  import { t, num, i18n, type Key } from "$lib/i18n/index.svelte";
+  import type { MissingRow, PlanItem, Privacy } from "$lib/types";
   import Icon from "./Icon.svelte";
 
   const plan = $derived(app.buildPlan());
@@ -103,217 +106,494 @@
     if (!r) return { added: 0, failed: 0 };
     return r.items.reduce((a, i) => ({ added: a.added + i.added, failed: a.failed + i.failed }), { added: 0, failed: 0 });
   });
+
+  // --- tiles and progress ---------------------------------------------------
+  const phase = $derived(app.report ? "done" : app.transferring ? "run" : "plan");
+  const listItems = $derived(plan.items.filter((i) => i.kind === "playlist").length);
+  const likedItem = $derived(plan.items.find((i) => i.kind === "liked"));
+  const albumsItem = $derived(plan.items.find((i) => i.kind === "albums"));
+
+  /** Work in one item: songs, or albums for the album item. */
+  const size = (it: PlanItem) => (it.kind === "albums" ? (it.albums?.length ?? 0) : it.videoIds.length);
+  const overall = $derived.by(() => {
+    let done = 0;
+    let all = 0;
+    for (const it of plan.items) {
+      const p = app.transferProgress[it.name];
+      all += p && p.total ? p.total : size(it);
+      done += p ? p.done : 0;
+    }
+    return { done, all, frac: all ? Math.min(1, done / all) : 0 };
+  });
+  const current = $derived.by(() => {
+    for (const it of plan.items) {
+      const p = app.transferProgress[it.name];
+      if (p && !(p.total && p.done >= p.total)) return { it, p };
+    }
+    return null;
+  });
+  const pctFmt = $derived(new Intl.NumberFormat(i18n.tag, { style: "percent", maximumFractionDigits: 0 }));
+
+  const skippedN = $derived(missing.filter((m) => m.reason === "skipped").length);
+  const missingN = $derived(missing.length - skippedN);
+
+  function target(it: { kind: PlanItem["kind"]; privacy?: Privacy }) {
+    if (it.kind === "liked") return t("xfer.target.likes");
+    if (it.kind === "albums") return t("albums.toLibrary");
+    return it.privacy ? t(PRIV[it.privacy]) : "YouTube Music";
+  }
+  const privacyByName = $derived(new Map(plan.items.map((i) => [i.name, i.privacy] as const)));
+
 </script>
 
-{#if !app.report && !app.transferring}
-  <!-- plan review -->
-  <div class="plan card">
-    <div class="ph">
-      <div>
-        <h3>{t("xfer.planTitle")}</h3>
-        <p class="muted">{t("xfer.planBody", { lists: plan.items.length, songs: totalSongs })}</p>
-      </div>
-    </div>
-    <ul class="items">
-      {#each plan.items as it, i (it.sourceId ?? it.name)}
-        {const sync = $derived(it.sourceId ? app.sync[it.sourceId] : undefined)}
-        <li class="it" in:fly={{ y: 8, duration: dur(260), delay: stagger(i), easing: easeOut }}>
-          <span class={["ic", { liked: it.kind === "liked" }]}><Icon name={ICON[it.kind]} size={16} /></span>
-          <div class="im">
-            <span class="nm">{it.name}</span>
-            <span class="sub">
-              {#if it.kind === "albums"}
-                {t("albums.count", { n: it.albums?.length ?? 0 })} · {t("albums.toLibrary")}
-              {:else}
-                {t("common.songs", { n: it.videoIds.length })} ·
-                {it.kind === "liked" ? t("xfer.asLikes") : t(PRIV[it.privacy])}
-              {/if}
-            </span>
-          </div>
-          {#if sync?.previouslyTransferred && it.sourceId}
-            {const sid = $derived(it.sourceId)}
-            <label class="toggle">
-              <input
-                type="checkbox"
-                checked={app.isOnlyNew(sid)}
-                onchange={(e) => (app.onlyNew[sid] = e.currentTarget.checked)}
-              />
-              <span class="sw" aria-hidden="true"></span>
-              <span>{t("xfer.onlyNew")}</span>
-              {#if sync.newTracks}<span class="pill ok">{t("sel.newTracks", { n: sync.newTracks })}</span>{/if}
-            </label>
-          {/if}
-        </li>
+<div class="xf">
+  <!-- Tiles: the plan before and during the run, the outcome after -->
+  {#key phase === "done"}
+    <div class="tiles" in:fade={{ duration: dur(120) }}>
+      {#if app.report}
+        <div class="tile">
+          <span class="tl1"><span class="dot" style:background="var(--ok)"></span>{t("xfer.tile.added")}</span>
+          <span class="big">{num(totals.added)}</span>
+          <span class="tl3">{t("xfer.tile.addedSub", { n: app.report.items.length })}</span>
+        </div>
+        <div class="tile">
+          <span class="tl1"><span class="dot" style:background="var(--faint)"></span>{t("match.st.skipped")}</span>
+          <span class="big">{num(skippedN)}</span>
+          <span class="tl3">{t("xfer.tile.skippedSub")}</span>
+        </div>
+        <div class="tile">
+          <span class="tl1"><span class="dot" style:background="var(--bad)"></span>{t("xfer.tile.missing")}</span>
+          <span class="big">{num(missingN)}</span>
+          <span class="tl3">{totals.failed ? t("xfer.failedCount", { n: totals.failed }) : t("xfer.tile.missingSub")}</span>
+        </div>
+        <div class="tile">
+          <span class="tl1"><span class="dot" style:background={app.report.cancelled ? "var(--warn)" : "var(--c1)"}></span>{t("xfer.col.status")}</span>
+          <span class="big sm">{app.report.cancelled ? t("xfer.cancelledTitle") : t("xfer.doneTitle")}</span>
+          <span class="tl3">{t("xfer.doneBody", { added: totals.added, lists: app.report.items.length })}</span>
+        </div>
       {:else}
-        <li class="muted empty">{t("xfer.nothing")}</li>
-      {/each}
-    </ul>
-  </div>
-{:else}
-  {#if app.report}
-    <div class="done card" transition:slide={{ duration: dur(260), easing: easeOut }}>
-      <div class="dh">
-        <div class={["seal", { warn: app.report.cancelled }]}>
-          <Icon name={app.report.cancelled ? "alert" : "check"} size={18} stroke={2.4} />
+        <div class="tile">
+          <span class="tl1"><span class="dot" style:background="var(--c2)"></span>{t("sel.playlists")}</span>
+          <span class="big">{num(listItems)}</span>
+          <span class="tl3">{t("xfer.tile.listsSub")}</span>
         </div>
-        <div>
-          <h2>{app.report.cancelled ? t("xfer.cancelledTitle") : t("xfer.doneTitle")}</h2>
-          <p class="muted">
-            {t("xfer.doneBody", { added: totals.added, lists: app.report.items.length })}
-            {#if totals.failed}<button class="badlink" onclick={() => document.getElementById("missing")?.scrollIntoView({ behavior: "smooth", block: "start" })}>{t("xfer.failedCount", { n: totals.failed })}</button>{/if}
-          </p>
+        <div class="tile">
+          <span class="tl1"><span class="dot" style:background="var(--c4)"></span>{t("xfer.tile.songs")}</span>
+          <span class="big">
+            {#if app.transferring}{num(overall.done)}<span class="of">/ {num(overall.all)}</span>{:else}{num(totalSongs)}{/if}
+          </span>
+          <span class="tl3">{app.transferring ? t("xfer.tile.songsRun") : t("xfer.tile.songsSub")}</span>
         </div>
-        <div class="spacer"></div>
-        <button class="btn" onclick={saveCsv}><Icon name="download" size={16} /> {t("xfer.saveCsv")}</button>
-      </div>
+        <div class="tile">
+          <span class="tl1"><span class="dot" style:background="var(--c1)"></span>{t("liked.name")}</span>
+          <span class="big">{num(likedItem?.videoIds.length ?? 0)}</span>
+          <span class="tl3">{likedItem ? t("xfer.target.likes") : "—"}</span>
+        </div>
+        <div class="tile">
+          <span class="tl1"><span class="dot" style:background="var(--c3)"></span>{t("albums.name")}</span>
+          <span class="big">{num(albumsItem?.albums?.length ?? 0)}</span>
+          <span class="tl3">{albumsItem ? t("albums.toLibrary") : "—"}</span>
+        </div>
+      {/if}
     </div>
-  {/if}
+  {/key}
 
-  <div class="items card">
-    {#if app.report}
-      {#each app.report.items as it (it.name)}
-        <div class="rep">
-          <span class={["ic", { liked: it.kind === "liked" }]}><Icon name={ICON[it.kind]} size={16} /></span>
-          <div class="im">
-            <span class="nm">{it.name}</span>
-            <span class="sub">
-              <span class="okc">{it.kind === "albums" ? t("albums.saved", { n: it.added }) : t("xfer.added", { n: it.added })}</span>
-              {#if it.failed}<span class="badc">{" · "}{it.kind === "albums" ? t("albums.notFound", { n: it.failed }) : t("xfer.failed", { n: it.failed })}</span>{/if}
-              {#if it.error}<span class="err">{" · "}{it.error}</span>{/if}
-            </span>
-          </div>
-          {#if it.playlistId}
-            <button
-              class="btn sm ghost icon-only"
-              aria-label={t("xfer.open")}
-              title={t("xfer.open")}
-              onclick={() => api.openExternal(`https://music.youtube.com/playlist?list=${it.playlistId}`)}
-            >
-              <Icon name="external" size={14} />
-            </button>
-          {/if}
-        </div>
-      {/each}
-    {:else}
-      {#each plan.items as it (it.sourceId ?? it.name)}
-        {const p = $derived(app.transferProgress[it.name])}
-        {const frac = $derived(p && p.total ? p.done / p.total : 0)}
-        <div class="rep live">
-          <span class={["ic", { liked: it.kind === "liked" }]}><Icon name={ICON[it.kind]} size={16} /></span>
-          <div class="im">
-            <div class="row1">
-              <span class="nm">{it.name}</span>
-              <span class="sub">{p ? (MSG[p.message] ? t(MSG[p.message]) : p.message) : t("xfer.queued")}</span>
-            </div>
-            <div class="bar" role="progressbar" aria-label={it.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(frac * 100)}>
-              <div class={["fill", { idle: !p }]} style:transform="scaleX({frac})"></div>
-            </div>
-          </div>
-          <span class="pc">{p ? `${num(p.done)}/${num(p.total)}` : ""}</span>
-        </div>
-      {/each}
-      <div class="pf">
-        <span class="muted small">{t("xfer.keepOpen")}</span>
+  <div class="main">
+    <!-- Items -->
+    <section class="table" aria-label={t("xfer.planTitle")}>
+      <div class="thead">
+        <span class="tcount">
+          {#if app.report}{t("xfer.resultTitle")}{:else if app.transferring}{t("xfer.running")}{:else}{t("xfer.planTitle")}{/if}
+        </span>
+        <span class="tq">
+          {#if app.report}{t("xfer.items", { n: app.report.items.length })}{:else}{t("xfer.planBody", { lists: plan.items.length, songs: totalSongs })}{/if}
+        </span>
         <div class="spacer"></div>
-        <button class="btn danger" onclick={cancel}><Icon name="stop" size={14} /> {t("common.cancel")}</button>
-      </div>
-    {/if}
-  </div>
-
-  {#if app.report}
-    <section class="missing card" id="missing">
-      <div class="mh">
-        <div>
-          <h3>{t("xfer.missingTitle")}</h3>
-          <p class="muted">{missing.length ? t("xfer.missingBody", { n: missing.length }) : t("xfer.missingNone")}</p>
-        </div>
-        <div class="spacer"></div>
-        {#if missing.length}
-          <button class="btn" onclick={saveMissing}><Icon name="download" size={16} /> {t("xfer.missingSave")}</button>
+        {#if app.report}
+          <button class="btn sm" onclick={saveCsv}><Icon name="download" size={14} /> {t("xfer.saveCsv")}</button>
+        {:else if app.transferring}
+          <button class="btn sm danger" onclick={cancel}><Icon name="stop" size={13} /> {t("common.cancel")}</button>
         {/if}
       </div>
-      {#if missing.length}
-        <ul class="mlist">
-          {#each missing as m, i (i)}
-            <li>
-              <span class="pill {m.reason === 'skipped' ? 'neutral' : 'bad'}">
-                {m.reason === "skipped" ? t("match.st.skipped") : t("match.st.notFound")}
+
+      <div class="cols" role="presentation">
+        <span></span>
+        <span>{t("xfer.col.name")}</span>
+        <span class="c-tg">{t("xfer.col.target")}</span>
+        <span class="c-num">{t("xfer.col.songs")}</span>
+        <span>{t("xfer.col.status")}</span>
+        <span>{app.report ? t("xfer.col.result") : app.transferring ? t("xfer.col.progress") : t("xfer.col.option")}</span>
+        <span><span class="sr-only">{t("match.col.actions")}</span></span>
+      </div>
+
+      <div class="tbody">
+        {#if app.report}
+          {#each app.report.items as it (it.name)}
+            {const st = $derived(it.error ? "bad" : it.failed ? "warn" : "ok")}
+            <div class="row">
+              <span class={["ic", { liked: it.kind === "liked" }]}><Icon name={ICON[it.kind]} size={14} /></span>
+              <span class="c-txt nm" title={it.name}>{it.name}</span>
+              <span class="c-txt c-tg sub">{target({ kind: it.kind, privacy: privacyByName.get(it.name) })}</span>
+              <span class="c-num">{num(it.added + it.failed)}</span>
+              <span><span class="pill {st}" title={it.error ?? undefined}>{it.error ? t("xfer.st.error") : it.failed ? t("xfer.st.partial") : t("xfer.st.done")}</span></span>
+              <span class="c-txt">
+                {#if it.error}
+                  <span class="err" title={it.error}>{it.error}</span>
+                {:else}
+                  <span class="okc">{it.kind === "albums" ? t("albums.saved", { n: it.added }) : t("xfer.added", { n: it.added })}</span>
+                  {#if it.failed}<span class="badc">{" · "}{it.kind === "albums" ? t("albums.notFound", { n: it.failed }) : t("xfer.failed", { n: it.failed })}</span>{/if}
+                {/if}
               </span>
-              <div class="im">
-                <span class="nm">{m.title}</span>
-                <span class="sub">{m.artists.join(", ")}{#if m.playlist}{" · "}{m.playlist}{/if}</span>
-              </div>
-              <button class="btn sm ghost" onclick={() => ytSearch(m)}>
-                <Icon name="search" size={14} /> {t("xfer.searchYt")}
-              </button>
-            </li>
+              <span class="c-act">
+                {#if it.playlistId}
+                  <button
+                    class="btn sm ghost icon-only"
+                    aria-label={t("xfer.open")}
+                    title={t("xfer.open")}
+                    onclick={() => api.openExternal(`https://music.youtube.com/playlist?list=${it.playlistId}`)}
+                  >
+                    <Icon name="external" size={14} />
+                  </button>
+                {/if}
+              </span>
+            </div>
           {/each}
-        </ul>
-      {/if}
+        {:else}
+          {#each plan.items as it, i (it.sourceId ?? it.name)}
+            {const p = $derived(app.transferProgress[it.name])}
+            {const frac = $derived(p && p.total ? p.done / p.total : 0)}
+            {const fin = $derived(!!p && p.total > 0 && p.done >= p.total)}
+            {const sync = $derived(it.sourceId ? app.sync[it.sourceId] : undefined)}
+            <div class={["row", { cur: app.transferring && current?.it.name === it.name }]} in:fly={{ y: 6, duration: dur(220), delay: stagger(Math.min(i, 16)), easing: easeOut }}>
+              <span class={["ic", { liked: it.kind === "liked" }]}><Icon name={ICON[it.kind]} size={14} /></span>
+              <span class="c-txt nm" title={it.name}>{it.name}</span>
+              <span class="c-txt c-tg sub">{target(it)}</span>
+              <span class="c-num">{it.kind === "albums" ? t("albums.count", { n: it.albums?.length ?? 0 }) : num(it.videoIds.length)}</span>
+              <span class="c-txt">
+                {#if app.transferring}
+                  {#if fin}
+                    <span class="pill ok">{t("xfer.st.done")}</span>
+                  {:else if p}
+                    <span class="pill info">{MSG[p.message] ? t(MSG[p.message]) : p.message}</span>
+                  {:else}
+                    <span class="pill neutral">{t("xfer.queued")}</span>
+                  {/if}
+                {:else if sync?.previouslyTransferred}
+                  {#if sync.newTracks}
+                    <span class="pill ok" title={t("sel.prevHint")}>{t("sel.newTracks", { n: sync.newTracks })}</span>
+                  {:else}
+                    <span class="pill info" title={t("sel.prevHint")}>{t("sel.prev")}</span>
+                  {/if}
+                {:else}
+                  <span class="pill neutral">{t("xfer.st.ready")}</span>
+                {/if}
+              </span>
+              <span class="c-prog">
+                {#if app.transferring}
+                  <span class="bar" role="progressbar" aria-label={it.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(frac * 100)}>
+                    <span class={["fill", { ok: fin }]} style:transform="scaleX({frac})"></span>
+                  </span>
+                  <span class="pc">{p ? `${num(p.done)}/${num(p.total)}` : ""}</span>
+                {:else if sync?.previouslyTransferred && it.sourceId}
+                  {const sid = $derived(it.sourceId)}
+                  <label class="toggle">
+                    <input type="checkbox" checked={app.isOnlyNew(sid)} onchange={(e) => (app.onlyNew[sid] = e.currentTarget.checked)} />
+                    <span class="sw" aria-hidden="true"></span>
+                    <span>{t("xfer.onlyNew")}</span>
+                  </label>
+                {:else}
+                  <span class="faint">—</span>
+                {/if}
+              </span>
+              <span></span>
+            </div>
+          {:else}
+            <div class="empty">
+              <Icon name="list" size={20} />
+              <p>{t("xfer.nothing")}</p>
+            </div>
+          {/each}
+        {/if}
+      </div>
     </section>
-  {/if}
-{/if}
+
+    <!-- Side pane -->
+    <aside class="detail" aria-live="polite">
+      {#key phase}
+        <div class="dwrap" in:fade={{ duration: dur(120) }}>
+          {#if app.report}
+            <header class="dh">
+              <span class={["seal", { warn: app.report.cancelled }]}>
+                <Icon name={app.report.cancelled ? "alert" : "check"} size={18} stroke={2.4} />
+              </span>
+              <div class="dt">
+                <h2>{app.report.cancelled ? t("xfer.cancelledTitle") : t("xfer.doneTitle")}</h2>
+                <p>
+                  {t("xfer.doneBody", { added: totals.added, lists: app.report.items.length })}
+                  {#if totals.failed}<button class="badlink" onclick={() => document.getElementById("missing")?.scrollIntoView({ behavior: "smooth", block: "start" })}>{t("xfer.failedCount", { n: totals.failed })}</button>{/if}
+                </p>
+              </div>
+            </header>
+
+            <section class="miss" id="missing">
+              <div class="mh">
+                <h3>{t("xfer.missingTitle")}</h3>
+                {#if missing.length}<span class="gbadge">{num(missing.length)}</span>{/if}
+              </div>
+              <p class="mb">{missing.length ? t("xfer.missingBody", { n: missing.length }) : t("xfer.missingNone")}</p>
+              {#if missing.length}
+                <div class="acts">
+                  <button class="btn sm" onclick={saveMissing}><Icon name="download" size={14} /> {t("xfer.missingSave")}</button>
+                  <button class="btn sm ghost" onclick={saveCsv}><Icon name="download" size={14} /> {t("xfer.saveCsv")}</button>
+                </div>
+                <ul class="mlist">
+                  {#each missing as m, i (i)}
+                    <li>
+                      <span class={["mdot", m.reason === "skipped" ? "sk" : "nf"]} title={m.reason === "skipped" ? t("match.st.skipped") : t("match.st.notFound")}></span>
+                      <span class="mm">
+                        <span class="m1">{m.title}</span>
+                        <span class="m2">{m.reason === "skipped" ? t("match.st.skipped") : t("match.st.notFound")} · {m.artists.join(", ")}{#if m.playlist}{" · "}{m.playlist}{/if}</span>
+                      </span>
+                      <button class="btn sm ghost icon-only" onclick={() => ytSearch(m)} aria-label="{t('xfer.searchYt')}: {m.title}" title={t("xfer.searchYt")}>
+                        <Icon name="search" size={14} />
+                      </button>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+            </section>
+          {:else if app.transferring}
+            <header class="dh">
+              <span class="art"><Icon name="refresh" size={20} /></span>
+              <div class="dt">
+                <h2>{t("xfer.running")}</h2>
+                <p>{t("xfer.keepOpen")}</p>
+              </div>
+            </header>
+            <div class="ov">
+              <span class="ovb">{pctFmt.format(overall.frac)}</span>
+              <span class="bar wide" role="progressbar" aria-label={t("xfer.progressLabel")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(overall.frac * 100)}>
+                <span class="fill" style:transform="scaleX({overall.frac})"></span>
+              </span>
+              <span class="ovs">{t("xfer.processed", { done: overall.done, total: overall.all })}</span>
+            </div>
+            <dl class="props">
+              <dt>{t("xfer.p.current")}</dt>
+              <dd>{current ? current.it.name : "—"}</dd>
+              <dt>{t("xfer.col.status")}</dt>
+              <dd>{current ? (MSG[current.p.message] ? t(MSG[current.p.message]) : current.p.message) : t("xfer.queued")}</dd>
+              <dt>{t("xfer.p.account")}</dt>
+              <dd>{app.ytm?.name ?? app.ytm?.handle ?? "—"}</dd>
+            </dl>
+            <button class="btn danger full" onclick={cancel}><Icon name="stop" size={14} /> {t("common.cancel")}</button>
+          {:else}
+            <header class="dh">
+              <span class="art"><Icon name="list" size={20} /></span>
+              <div class="dt">
+                <h2>{t("xfer.planTitle")}</h2>
+                <p>{t("xfer.planBody", { lists: plan.items.length, songs: totalSongs })}</p>
+              </div>
+            </header>
+            <dl class="props">
+              <dt>{t("xfer.p.account")}</dt>
+              <dd>{app.ytm?.name ?? app.ytm?.handle ?? "—"}</dd>
+              <dt>{t("xfer.p.items")}</dt>
+              <dd>{num(plan.items.length)}</dd>
+              <dt>{t("xfer.tile.songs")}</dt>
+              <dd>{num(totalSongs)}</dd>
+            </dl>
+            <div class="tips">
+              <div class="tiph"><Icon name="info" size={15} /> {t("xfer.tips")}</div>
+              <p><Icon name="arrowRight" size={13} /> {t("xfer.tip1")}</p>
+              <p><Icon name="refresh" size={13} /> {t("xfer.tip2")}</p>
+              <p><Icon name="alert" size={13} /> {t("xfer.keepOpen")}</p>
+            </div>
+          {/if}
+        </div>
+      {/key}
+    </aside>
+  </div>
+</div>
 
 <style>
+  .xf {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: var(--s3);
+    height: 100%;
+  }
   .spacer {
     flex: 1;
   }
-  .small {
-    font-size: var(--fs-sm);
+
+  /* --- tiles --- */
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    overflow: hidden;
   }
-  .plan,
-  .items,
-  .done,
-  .missing {
-    margin-bottom: var(--s4);
+  .tile {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: var(--s3) var(--s4);
   }
-  .plan {
-    padding: var(--s4) var(--s5) var(--s1);
+  .tile + .tile {
+    border-left: 1px solid var(--line);
   }
-  ul.items .it:last-child {
-    border-bottom: 0;
-  }
-  .icon-only {
-    width: 28px;
-    padding: 0;
-    flex: none;
-  }
-  .ph h3,
-  .mh h3 {
-    font-size: var(--fs-lg);
-  }
-  .ph p,
-  .mh p {
-    font-size: var(--fs-sm);
-    margin-top: 2px;
-  }
-  ul.items {
-    list-style: none;
-    margin: var(--s4) 0 0;
-    padding: 0;
-    border-top: 1px solid var(--line);
-  }
-  .it,
-  .rep {
+  .tl1 {
     display: flex;
     align-items: center;
+    gap: 7px;
+    font-size: var(--fs-sm);
+    color: var(--text-2);
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: none;
+  }
+  .big {
+    margin-top: 2px;
+    font-family: var(--font-display);
+    font-size: var(--fs-2xl);
+    line-height: 36px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .big.sm {
+    font-size: var(--fs-xl);
+  }
+  .of {
+    margin-left: 6px;
+    font-family: var(--font);
+    font-size: var(--fs-md);
+    color: var(--muted);
+  }
+  .tl3 {
+    font-size: var(--fs-xs);
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* --- main --- */
+  .main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
     gap: var(--s3);
-    padding: 10px 0;
+    min-height: 0;
+  }
+  .table,
+  .detail {
+    min-height: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+  }
+  .table {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    overflow: hidden;
+    --cols: 28px minmax(0, 1.5fr) minmax(0, 0.8fr) 84px 168px minmax(150px, 1fr) 32px;
+  }
+  .thead {
+    display: flex;
+    align-items: baseline;
+    gap: var(--s3);
+    min-height: 48px;
+    padding: var(--s3) var(--s3) var(--s2) var(--s4);
+  }
+  .thead .btn {
+    align-self: center;
+  }
+  .tcount {
+    font-family: var(--font-display);
+    font-size: var(--fs-lg);
+    white-space: nowrap;
+  }
+  .tq {
+    min-width: 0;
+    font-size: var(--fs-sm);
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cols,
+  .row {
+    display: grid;
+    grid-template-columns: var(--cols);
+    align-items: center;
+    column-gap: var(--s3);
+    padding: 0 var(--s3);
+  }
+  .cols {
+    height: 34px;
     border-bottom: 1px solid var(--line);
+    font-size: var(--fs-sm);
+    color: var(--muted);
   }
-  .items.card {
-    padding: 0 var(--s5);
+  .c-num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
-  .items.card .rep:last-of-type {
-    border-bottom: 0;
+  .c-txt {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .c-act {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .sub {
+    color: var(--muted);
+    font-size: var(--fs-sm);
+  }
+  .tbody {
+    overflow-y: auto;
+    min-height: 0;
+    padding-bottom: var(--s2);
+  }
+  .row {
+    position: relative;
+    height: 40px;
+    transition: background-color var(--t-fast) var(--ease-soft);
+  }
+  .row:hover {
+    background: var(--hover);
+  }
+  .row.cur {
+    background: var(--row-sel);
+  }
+  .row.cur::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 10px;
+    bottom: 10px;
+    width: 3px;
+    border-radius: 3px;
+    background: var(--accent);
   }
   .ic {
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
-    flex: none;
-    border-radius: var(--r);
+    width: 24px;
+    height: 24px;
+    border-radius: var(--r-xs);
     background: var(--bg-2);
     color: var(--muted);
   }
@@ -321,72 +601,79 @@
     background: var(--accent-soft);
     color: var(--accent);
   }
-  .im {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  .row1 {
-    display: flex;
-    align-items: baseline;
-    gap: var(--s3);
-    justify-content: space-between;
-  }
   .nm {
-    font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .sub {
-    font-size: var(--fs-sm);
-    color: var(--muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font-size: var(--fs-md);
   }
   .okc {
     color: var(--ok);
   }
   .badc,
-  .bad,
   .err {
     color: var(--bad);
   }
-  .badlink {
-    margin-left: var(--s2);
-    padding: 0;
-    border: 0;
-    background: none;
-    font: inherit;
-    color: var(--bad);
-    font-weight: 600;
-    cursor: pointer;
-    text-decoration: underline;
-    text-decoration-color: var(--bad-line);
-    text-underline-offset: 3px;
+  .faint {
+    color: var(--faint);
   }
-  .badlink:hover {
-    text-decoration-color: currentColor;
+  .row .pill {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .icon-only {
+    width: 28px;
+    padding: 0;
+    flex: none;
   }
   .empty {
-    padding: var(--s5) 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--s2);
+    padding: var(--s8);
+    color: var(--muted);
   }
-  .pf {
+
+  /* Fluent progress bar: 3px track, accent fill (ok once an item is done). */
+  .c-prog {
     display: flex;
     align-items: center;
     gap: var(--s3);
-    padding: var(--s3) 0;
+    min-width: 0;
   }
-  .items.card .pf {
-    border-top: 1px solid var(--line);
+  .bar {
+    display: block;
+    flex: 1;
+    height: 3px;
+    border-radius: 99px;
+    background: var(--line);
+    overflow: hidden;
+  }
+  .fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--accent);
+    transform-origin: left center;
+    transition: transform 0.45s var(--ease);
+    will-change: transform;
+  }
+  .fill.ok {
+    background: var(--ok);
+  }
+  .pc {
+    flex: none;
+    min-width: 64px;
+    text-align: right;
+    font-size: var(--fs-sm);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
   }
 
   .toggle {
     display: inline-flex;
     align-items: center;
     gap: 10px;
+    min-width: 0;
     font-size: var(--fs-sm);
     color: var(--text-2);
     cursor: pointer;
@@ -403,8 +690,11 @@
     width: 32px;
     height: 20px;
     border-radius: 99px;
-    background: var(--line-2);
-    transition: background-color var(--t) var(--ease);
+    border: 1px solid var(--check);
+    background: transparent;
+    transition:
+      background-color var(--t) var(--ease),
+      border-color var(--t) var(--ease);
     flex: none;
   }
   .sw::after {
@@ -412,68 +702,54 @@
     position: absolute;
     top: 3px;
     left: 3px;
-    width: 14px;
-    height: 14px;
+    width: 12px;
+    height: 12px;
     border-radius: 50%;
-    background: var(--knob);
-    box-shadow: var(--shadow-xs);
-    transition: transform var(--t) var(--ease);
+    background: var(--muted);
+    transition:
+      transform var(--t) var(--ease),
+      background-color var(--t) var(--ease);
   }
   .toggle input:checked + .sw {
     background: var(--accent);
+    border-color: var(--accent);
   }
   .toggle input:checked + .sw::after {
     transform: translateX(12px);
+    background: var(--on-accent);
   }
   .toggle input:focus-visible + .sw {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 
-  .bar {
-    margin-top: var(--s2);
-    height: 4px;
-    border-radius: 99px;
-    background: var(--surface-3);
-    overflow: hidden;
+  /* --- side pane --- */
+  .detail {
+    overflow-y: auto;
   }
-  .fill {
-    height: 100%;
-    border-radius: inherit;
-    background: var(--accent);
-    transform-origin: left center;
-    transition: transform 0.45s var(--ease);
-    will-change: transform;
-  }
-  .pc {
-    width: 76px;
-    text-align: right;
-    font-size: var(--fs-sm);
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .done {
-    padding: var(--s4) var(--s5);
+  .dwrap {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s4);
+    padding: var(--s4);
   }
   .dh {
     display: flex;
-    align-items: center;
-    gap: var(--s4);
-    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--s3);
   }
-  .dh h2 {
-    font-size: var(--fs-lg);
-  }
-  .dh p {
-    font-size: var(--fs-sm);
-  }
+  .art,
   .seal {
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
+    width: 48px;
+    height: 48px;
+    flex: none;
+    border-radius: var(--r);
+    background: var(--bg-2);
+    color: var(--muted);
+  }
+  .seal {
     background: var(--ok-soft);
     color: var(--ok);
     animation: seal-in var(--t-slow) var(--ease) both;
@@ -488,34 +764,212 @@
       opacity: 0;
     }
   }
+  .dt {
+    flex: 1;
+    min-width: 0;
+  }
+  .dt h2 {
+    font-family: var(--font-display);
+    font-size: var(--fs-xl);
+    line-height: 26px;
+    font-weight: 600;
+  }
+  .dt p {
+    margin-top: 2px;
+    font-size: var(--fs-sm);
+    color: var(--muted);
+  }
+  .badlink {
+    display: inline;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--bad);
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: var(--bad-line);
+    text-underline-offset: 3px;
+  }
+  .badlink:hover {
+    text-decoration-color: currentColor;
+  }
 
-  .missing {
-    padding: var(--s4) var(--s5);
-    scroll-margin-top: var(--s4);
+  .ov {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: var(--s3);
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--bg);
+  }
+  .ovb {
+    font-family: var(--font-display);
+    font-size: var(--fs-2xl);
+    line-height: 36px;
+    font-variant-numeric: tabular-nums;
+  }
+  .bar.wide {
+    flex: none;
+  }
+  .ovs {
+    font-size: var(--fs-xs);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .props {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: var(--s2) var(--s3);
+    margin: 0;
+    font-size: var(--fs-sm);
+  }
+  .props dt {
+    color: var(--muted);
+  }
+  .props dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .full {
+    width: 100%;
+  }
+  .tips {
+    padding: var(--s3) var(--s4);
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--bg);
+  }
+  .tiph {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    margin-bottom: var(--s2);
+    font-weight: 600;
+  }
+  .tips p {
+    display: flex;
+    align-items: baseline;
+    gap: var(--s2);
+    margin-top: 6px;
+    font-size: var(--fs-sm);
+    color: var(--text-2);
+  }
+  .tips p :global(svg) {
+    flex: none;
+    color: var(--accent);
+    transform: translateY(2px);
+  }
+
+  .miss {
+    border-top: 1px solid var(--line);
+    padding-top: var(--s3);
+    scroll-margin-top: var(--s3);
   }
   .mh {
     display: flex;
     align-items: center;
-    gap: var(--s3);
+    gap: var(--s2);
+  }
+  .mh h3 {
+    font-size: var(--fs-lg);
+  }
+  .gbadge {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    background: var(--bad-soft);
+    color: var(--bad);
+    font-size: var(--fs-xs);
+    font-variant-numeric: tabular-nums;
+  }
+  .mb {
+    margin-top: 2px;
+    font-size: var(--fs-sm);
+    color: var(--muted);
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2);
+    margin-top: var(--s3);
   }
   .mlist {
     list-style: none;
-    margin: var(--s4) 0 0;
+    margin: var(--s3) 0 0;
     padding: 0;
-    max-height: 360px;
-    overflow-y: auto;
-    border-top: 1px solid var(--line);
   }
   .mlist li {
     display: flex;
     align-items: center;
-    gap: var(--s3);
-    padding: 10px 0;
-    border-bottom: 1px solid var(--line);
+    gap: var(--s2);
+    padding: 6px 0;
+    border-top: 1px solid var(--line);
   }
-  .mlist .pill {
-    width: 96px;
-    justify-content: center;
+  .mdot {
+    width: 8px;
+    height: 8px;
     flex: none;
+    border-radius: 2px;
+  }
+  .mdot.nf {
+    background: var(--bad);
+  }
+  .mdot.sk {
+    background: var(--faint);
+  }
+  .mm {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .m1,
+  .m2 {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .m1 {
+    font-size: var(--fs-sm);
+  }
+  .m2 {
+    font-size: var(--fs-xs);
+    color: var(--muted);
+  }
+
+  @media (max-width: 1180px) {
+    .table {
+      --cols: 28px minmax(0, 1.5fr) 0 76px 150px minmax(130px, 1fr) 32px;
+    }
+    .c-tg {
+      visibility: hidden;
+    }
+    .main {
+      grid-template-columns: minmax(0, 1fr) 300px;
+    }
+  }
+  @media (max-width: 900px) {
+    .main {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr) auto;
+    }
+    .detail {
+      max-height: 40vh;
+    }
+    .tiles {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .tile:nth-child(3) {
+      border-left: 0;
+    }
+    .tile:nth-child(n + 3) {
+      border-top: 1px solid var(--line);
+    }
   }
 </style>

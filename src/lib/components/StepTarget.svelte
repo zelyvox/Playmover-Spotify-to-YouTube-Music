@@ -64,52 +64,64 @@
 
 </script>
 
+<h3 class="gtitle">{app.ytm ? t("tgt.connectedAs") : t("tgt.accountTitle")}</h3>
 {#if app.ytm}
-  <div class="account card" transition:slide={{ duration: dur(240), easing: easeOut }}>
-    <div class="avatar">{(app.ytm.name ?? app.ytm.handle ?? "?").slice(0, 1).toLocaleUpperCase()}</div>
-    <div class="who">
-      <div class="lbl">{t("tgt.connectedAs")}</div>
-      <div class="nm">{app.ytm.name ?? t("tgt.unnamed")}</div>
-      {#if app.ytm.handle}<div class="muted hd">{app.ytm.handle}</div>{/if}
+  <div class="group" transition:slide={{ duration: dur(240), easing: easeOut }}>
+    <div class="srow">
+      <div class="avatar">{(app.ytm.name ?? app.ytm.handle ?? "?").slice(0, 1).toLocaleUpperCase()}</div>
+      <div class="txt">
+        <span class="tt">{app.ytm.name ?? t("tgt.unnamed")}</span>
+        <span class="td">{app.ytm.handle ?? "music.youtube.com"}</span>
+      </div>
+      <div class="ctl">
+        <span class="pill ok">{t("tgt.connected")}</span>
+        <button class="btn" onclick={disconnect} disabled={busy === "disconnect"}>
+          {#if busy === "disconnect"}<span class="spinner"></span>{:else}<Icon name="logout" size={16} />{/if}
+          {t("tgt.disconnect")}
+        </button>
+      </div>
     </div>
-    <div class="spacer"></div>
-    <span class="pill ok">{t("tgt.connected")}</span>
-    <button class="btn ghost" onclick={disconnect} disabled={busy === "disconnect"}>
-      <Icon name="logout" size={16} />
-      {t("tgt.disconnect")}
-    </button>
   </div>
 {:else}
-  <div class="hero card">
-    <div class="hero-ic"><Icon name="music" size={22} stroke={1.7} /></div>
-    <h2>{t("tgt.heroTitle")}</h2>
-    <p class="muted">{t("tgt.heroBody")}</p>
-    {#if waiting}
-      <div class="waiting" role="status">
-        <span class="spinner"></span>
-        <span>{t("tgt.waiting")}</span>
-        <button class="btn sm" onclick={cancelLogin}>{t("common.cancel")}</button>
+  <div class="group hero">
+    <div class="srow">
+      <span class="ic big"><Icon name="music" size={20} stroke={1.7} /></span>
+      <div class="txt">
+        <span class="tt strong">{t("tgt.heroTitle")}</span>
+        <span class="td">{t("tgt.heroBody")}</span>
       </div>
-    {:else}
-      <button class="btn primary" onclick={login}>
-        <Icon name="user" size={17} />
-        {t("tgt.login")}
-      </button>
+      {#if !waiting}
+        <div class="ctl">
+          <button class="btn primary" onclick={login}>
+            <Icon name="user" size={16} />
+            {t("tgt.login")}
+          </button>
+        </div>
+      {/if}
+    </div>
+    {#if waiting}
+      <div class="srow status" role="status" transition:slide={{ duration: dur(167), easing: easeOut }}>
+        <span class="ic"><span class="spinner"></span></span>
+        <span class="td">{t("tgt.waiting")}</span>
+        <div class="ctl"><button class="btn sm" onclick={cancelLogin}>{t("common.cancel")}</button></div>
+      </div>
     {/if}
   </div>
 {/if}
 
-<div class="note">
+<div class="ibar">
   <Icon name="shield" size={16} />
-  <p><Rich text={t("tgt.securityNote")} /></p>
+  <p><strong>{t("tgt.securityTitle")}</strong> <Rich text={t("tgt.securityNote")} /></p>
 </div>
 
 {#if !app.ytm}
-  <div class="adv card">
-    <button class="adv-head" onclick={() => (advanced = !advanced)} aria-expanded={advanced} aria-controls="adv-body">
-      <Icon name="terminal" size={18} />
-      <span class="at">{t("tgt.adv.title")}</span>
-      <span class="muted ad">{t("tgt.adv.desc")}</span>
+  <div class="group exp">
+    <button class="srow exp-head" onclick={() => (advanced = !advanced)} aria-expanded={advanced} aria-controls="adv-body">
+      <span class="ic"><Icon name="terminal" size={18} /></span>
+      <span class="txt">
+        <span class="tt">{t("tgt.adv.title")}</span>
+        <span class="td">{t("tgt.adv.desc")}</span>
+      </span>
       <span class={["chev", { open: advanced }]}><Icon name="chevronDown" size={16} /></span>
     </button>
     {#if advanced}
@@ -128,19 +140,17 @@
               {reveal ? t("tgt.adv.hide") : t("tgt.adv.show")}
             </button>
           </div>
-          <div class="ta-wrap">
-            <textarea
-              id="hdrs"
-              class={["textarea mono", { "hidden-text": !reveal }]}
-              rows="9"
-              bind:value={headers}
-              placeholder={"accept: */*\ncookie: …\nx-goog-authuser: 0\n…"}
-              spellcheck="false"
-              autocomplete="off"
-            ></textarea>
-          </div>
+          <textarea
+            id="hdrs"
+            class={["textarea mono", { "hidden-text": !reveal }]}
+            rows="8"
+            bind:value={headers}
+            placeholder={"accept: */*\ncookie: …\nx-goog-authuser: 0\n…"}
+            spellcheck="false"
+            autocomplete="off"
+          ></textarea>
           <div class="ta-foot">
-            <span class="faint small">{t("tgt.adv.chars", { n: headers.length })}</span>
+            <span class="faint small tnum">{t("tgt.adv.chars", { n: headers.length })}</span>
             <div class="spacer"></div>
             <button class="btn" type="button" onclick={() => (headers = "")} disabled={!headers || !!busy}>{t("common.clear")}</button>
             <button class="btn primary" type="submit" disabled={!headers.trim() || !!busy}>
@@ -157,22 +167,89 @@
   .spacer {
     flex: 1;
   }
-  .account {
+  .gtitle {
+    font-size: var(--fs-md);
+    font-weight: 600;
+    margin: 0 0 var(--s2) 2px;
+  }
+
+  /* --- settings card rows (Windows Settings) --- */
+  .group {
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .group > :global(* + *) {
+    border-top: 1px solid var(--line);
+  }
+  .srow {
     display: flex;
     align-items: center;
     gap: var(--s4);
-    padding: var(--s4) var(--s5);
+    min-height: 64px;
+    padding: var(--s3) var(--s4);
+  }
+  .hero .srow:first-child {
+    min-height: 88px;
+    padding-top: var(--s4);
+    padding-bottom: var(--s4);
+  }
+  .txt {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+  .tt {
+    font-size: var(--fs-md);
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tt.strong {
+    font-weight: 600;
+  }
+  .td {
+    font-size: var(--fs-xs);
+    color: var(--muted);
+    line-height: 1.45;
+  }
+  .ctl {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    flex: none;
+  }
+  .ic {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    border-radius: var(--r);
+    background: var(--bg-2);
+    color: var(--muted);
+  }
+  .ic.big {
+    width: 40px;
+    height: 40px;
+    background: var(--accent-soft);
+    color: var(--accent);
   }
   .avatar {
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    width: 36px;
+    height: 36px;
+    flex: none;
     border-radius: 50%;
     background: var(--accent-soft);
     color: var(--accent);
     font-family: var(--font-display);
-    font-size: var(--fs-lg);
+    font-size: var(--fs-md);
     font-weight: 600;
     animation: seal-in var(--t-slow) var(--ease) both;
   }
@@ -182,82 +259,49 @@
       opacity: 0;
     }
   }
-  .lbl {
-    font-size: var(--fs-xs);
-    color: var(--muted);
+  .srow.status {
+    min-height: 48px;
+    padding-top: var(--s2);
+    padding-bottom: var(--s2);
+    background: var(--surface-2);
   }
-  .nm {
-    font-family: var(--font-display);
-    font-size: var(--fs-lg);
-    font-weight: 600;
+  .srow.status .ic {
+    background: transparent;
+    color: var(--accent);
   }
-  .hd {
+  .srow.status .td {
+    flex: 1;
     font-size: var(--fs-sm);
-  }
-
-  .hero {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    gap: var(--s2);
-    padding: var(--s10) var(--s8);
-  }
-  .hero-ic {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    border-radius: var(--r-lg);
-    background: var(--bg-2);
-    color: var(--muted);
-    margin-bottom: var(--s2);
-  }
-  .hero h2 {
-    font-size: var(--fs-lg);
-  }
-  .hero p {
-    max-width: 480px;
-    margin-bottom: var(--s3);
-  }
-  .waiting {
-    display: flex;
-    align-items: center;
-    gap: var(--s3);
-    height: 40px;
-    padding: 0 var(--s1) 0 var(--s4);
-    border-radius: var(--r);
-    border: 1px solid var(--line);
-    background: var(--bg);
     color: var(--text-2);
   }
 
-  .note {
+  /* --- InfoBar (Fluent, informational) --- */
+  .ibar {
     display: flex;
+    align-items: flex-start;
     gap: var(--s3);
-    margin: var(--s4) 0 var(--s6);
-    padding: 0 var(--s5);
-    color: var(--muted);
+    margin: var(--s3) 0;
+    padding: 10px var(--s3);
+    border-radius: var(--r);
+    border: 1px solid var(--line);
+    background: var(--info-soft);
+    color: var(--text-2);
     font-size: var(--fs-sm);
+    line-height: 1.5;
   }
-  .note :global(svg) {
-    color: var(--faint);
+  .ibar > :global(svg) {
+    color: var(--info);
     flex: none;
     margin-top: 2px;
   }
-  .note :global(strong) {
-    color: var(--text-2);
+  .ibar :global(strong) {
+    color: var(--text);
+    font-weight: 600;
   }
 
-  .adv {
-    overflow: hidden;
-  }
-  .adv-head {
+  /* --- Expander (Fluent) --- */
+  .exp-head {
     width: 100%;
-    display: flex;
-    align-items: center;
-    gap: var(--s3);
-    padding: var(--s4) var(--s5);
     border: 0;
     background: transparent;
     color: var(--text);
@@ -267,24 +311,14 @@
     -webkit-tap-highlight-color: transparent;
     transition: background-color var(--t-fast) var(--ease-soft);
   }
-  .adv-head:hover {
-    background: var(--surface-2);
+  .exp-head:hover {
+    background: var(--hover);
   }
-  .adv-head > :global(svg) {
-    color: var(--muted);
-  }
-  .at {
-    font-weight: 600;
-  }
-  .ad {
-    font-size: var(--fs-sm);
-    flex: 1;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .exp-head:focus-visible {
+    outline-offset: -2px;
   }
   .chev {
+    display: grid;
     transition: transform var(--t) var(--ease);
     color: var(--muted);
   }
@@ -292,36 +326,37 @@
     transform: rotate(180deg);
   }
   .adv-body {
-    padding: var(--s1) var(--s5) var(--s5);
-    border-top: 1px solid var(--line);
+    padding: var(--s4) var(--s4) var(--s4) calc(var(--s4) + 32px + var(--s4));
+    overflow: hidden;
   }
   .guide {
     list-style: none;
     counter-reset: g;
-    margin: var(--s4) 0;
+    margin: 0 0 var(--s4);
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--s3);
+    gap: var(--s2);
   }
   .guide li {
     counter-increment: g;
     position: relative;
-    padding-left: var(--s8);
+    padding-left: 28px;
     color: var(--text-2);
     font-size: var(--fs-sm);
+    line-height: 1.5;
   }
   .guide li::before {
     content: counter(g);
     position: absolute;
     left: 0;
-    top: 0;
-    width: 20px;
-    height: 20px;
+    top: 1px;
+    width: 18px;
+    height: 18px;
     display: grid;
     place-items: center;
     border-radius: 50%;
-    font-size: var(--fs-xs);
+    font-size: 11px;
     font-weight: 600;
     color: var(--text-2);
     box-shadow: inset 0 0 0 1px var(--line-2);
@@ -334,9 +369,6 @@
     align-items: center;
     justify-content: space-between;
   }
-  .ta-wrap {
-    position: relative;
-  }
   .hidden-text {
     -webkit-text-security: disc;
   }
@@ -347,7 +379,15 @@
     margin-top: var(--s3);
   }
   .small {
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
   }
 
+  @media (max-width: 640px) {
+    .srow:not(.status) {
+      flex-wrap: wrap;
+    }
+    .adv-body {
+      padding-left: var(--s4);
+    }
+  }
 </style>

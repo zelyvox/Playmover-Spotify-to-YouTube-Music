@@ -1,145 +1,99 @@
 # Nakil design system
 
-Direction **Kâğıt** ("paper"), chosen by the operator on 2026-12-20: a warm,
-light, paper-like canvas, ink-dark text and one ink-violet accent. Its dark
-counterpart **Erik** ("plum", added the same day at the operator's request):
-a warm plum-tinted dark with a lavender accent, the same violet lifted for a
-dark ground. The app follows the system theme by default; Settings →
-Appearance pins System / Light / Dark (`nakil.theme` in localStorage,
-`src/lib/theme.svelte.ts`, applied before first paint by
-`static/theme-init.js`). Calm and
-professional: a desktop tool people use once to move their music and then
-close. All values live as CSS custom properties in `src/app.css`; components
-use the tokens, never raw colours.
+Direction **Argus**, chosen by the operator on 2026-12-21 for 0.3.0 ("full
+Argus"): Nakil looks and behaves like a Windows 11 app, modelled on the
+Argus task manager (Ray-lea/Argus). Neutral Mica-like greys, hairline-bordered
+cards, the system font, the Windows accent blue, dense information, and the
+whole window used for work. Light and dark follow the system by default;
+Settings → Appearance pins System / Light / Dark (`nakil.theme` in
+localStorage, `src/lib/theme.svelte.ts`, applied before first paint by
+`static/theme-init.js`). All values live as CSS custom properties in
+`src/app.css`; components use the tokens, never raw colours.
+
+The previous direction ("Kâğıt", warm paper with an ink-violet accent, a
+centred column, Instrument Sans) is kept on `main` before 0.3.0 and under
+the local tag `tasarim-kagit`.
 
 ## Principles
 
-- **One loud thing.** The brand gradient (green→blue→violet→pink) is the
-  logo mark only (`--brand-grad`). Everything else is neutral paper, ink, and
-  one accent for the primary action, selection, focus and progress.
+- **A Windows app, not a web page.** Fluent proportions: 4px controls, 8px
+  cards, Segoe UI Variable, sentence case, quiet borders.
+- **Dense and legible.** Tables, property lists and summary tiles before big
+  empty cards and paragraphs. Copy stays short.
+- **One loud thing.** The brand gradient is the logo mark only. Everything
+  else is neutral grey and one accent for the primary action, selection,
+  focus and progress. Series colours (`--c1..--c4`) only mark metrics and
+  groups (a dot, a tinted group header).
 - **Status colours are for status.** ok / warn / bad / info appear only on
-  results and states, never as decoration.
-- **Hairlines before boxes.** Group with spacing and a 1px line. A card is
-  for a real, separate object (a source option, a playlist row). Never a
-  card inside a card.
-- **Flat.** No glows, no coloured shadows, no gradient text. Only floating
-  layers (menus, dialogs, toasts) carry a shadow.
-- **No eyebrows, no all-caps labels.** Sentence case everywhere.
+  results and states.
+- **Flat.** Cards are `--surface` with a 1px `--line`; only floating layers
+  (menus, dialogs, toasts) carry a shadow. Never a card inside a card.
+- **No eyebrows, no all-caps labels.**
 
 ## Palette
 
-| Token | Value | Use |
-|---|---|---|
-| `--bg` | `#F4F2ED` | Main canvas |
-| `--bg-2` | `#ECE9E2` | Recessed wells, segmented controls, table header |
-| `--surface` | `#FBFAF7` | Raised: cards, inputs, menus |
-| `--surface-2` | `#F0EDE6` | Hover on surfaces, secondary button hover |
-| `--surface-3` | `#E6E2D9` | Pressed, progress track |
-| `--line` | `#E0DBD0` | Hairlines, card borders |
-| `--line-2` | `#D0C9BB` | Control borders |
-| `--text` | `#1C1B18` | Primary text (15.4:1 on bg) |
-| `--text-2` | `#45423B` | Secondary text (9.0:1) |
-| `--muted` | `#5F5B53` | Supporting text, labels (6.0:1) |
-| `--faint` | `#6B665D` | Meta text, placeholders, icons (4.6:1 on bg-2) |
-| `--accent` | `#4B3BC4` | Primary button, selection, focus, progress |
-| `--accent-hover` | `#3F30AE` | Primary button hover |
-| `--accent-soft` | accent at 9% | Selected row / option tint |
-| `--accent-line` | accent at 35% | Selected option border |
-| `--on-accent` | `#FFFFFF` | Text on accent (7.7:1) |
-| `--ok` | `#1B7046` | Matched, done |
-| `--warn` | `#8F5B00` | Uncertain, needs review |
-| `--bad` | `#B4323F` | Not found, failed, destructive |
-| `--info` | `#24639A` | Cached, informational |
-
-### Dark (Erik)
-
-Same token names under `:root[data-theme="dark"]`; contrast measured on
-`--bg`.
-
-| Token | Value | Contrast |
-|---|---|---|
-| `--bg` / `--bg-2` | `#18141B` / `#131016` | |
-| `--surface` / `-2` / `-3` | `#201B24` / `#28222D` / `#332C39` | |
-| `--line` / `-2` / `-3` | `#2E2833` / `#3D3542` / `#4D4453` | |
-| `--text` | `#EFE9E2` | 15.1:1 |
-| `--text-2` | `#CFC6BD` | 10.8:1 |
-| `--muted` | `#A89E95` | 6.9:1 |
-| `--faint` | `#9A9087` | 5.7:1 (≥4.5:1 on surface-2) |
-| `--accent` / `--on-accent` | `#B9A8FF` / `#1A1330` | 8.8:1 / 8.6:1 |
-| `--ok` / `--warn` / `--bad` / `--info` | `#6CCB98` / `#E6B566` / `#F2848A` / `#86BBEC` | ≥7.3:1 |
-
-Helper tokens kept per theme: `--line-3` (hover border), `--check`
-(checkbox and radio border), `--focus-ring`, `--selection`, `--scrollbar`,
-`--spinner-track`, `--bad-line`, `--bar-dim`, `--knob`, `--chev` (select
-arrow), `--hover`, `--press-bg`, `--scrim`, shadows. Components never use
-raw colours; the logo gradient is the only exception.
-
-Each status colour has a `-soft` tint (10%) for pill backgrounds; text on
-the tint uses the solid colour.
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `--bg` | `#F3F3F3` | `#202020` | Window (Mica base) |
+| `--bg-2` | `#EBEBEB` | `#1C1C1C` | Recessed wells, segmented controls |
+| `--surface` | `#FBFBFB` | `#2B2B2B` | Cards, panes, inputs |
+| `--surface-2` | `#F5F5F5` | `#323232` | Hover on surfaces |
+| `--line` | `#E5E5E5` | `#383838` | Hairlines, card borders |
+| `--line-2` | `#D6D6D6` | `#454545` | Control borders |
+| `--text` | `#1A1A1A` | `#FFFFFF` | Primary text |
+| `--text-2` | `#3D3D3D` | `#DEDEDE` | Secondary text |
+| `--muted` | `#5D5D5D` | `#C5C5C5` | Labels, supporting text |
+| `--faint` | `#6E6E6E` | `#A8A8A8` | Meta text, placeholders |
+| `--accent` | `#005FB8` | `#60CDFF` | Primary button, selection, focus, progress |
+| `--row-sel` | accent 7% | accent 9% | Current table row |
+| `--c1..--c4` | blue, purple, amber, green | lifted for dark | Metric dots, group headers |
+| `--ok` / `--warn` / `--bad` | `#0F7B0F` / `#9D5D00` / `#C42B1C` | `#6CCB5F` / `#FCE100` / `#FF99A4` | Status |
 
 ## Typography
 
-**Instrument Sans** (chosen by the operator on 2026-12-20, replacing the
-system Segoe UI), bundled in `static/fonts/` as one variable woff2 per
-subset (latin, latin-ext for Turkish ğ ş İ; ı is in latin), weights
-400–700, SIL OFL 1.1 (`static/fonts/OFL-InstrumentSans.txt`). The CSP
-forbids remote fonts, so it must stay bundled. Segoe UI is the fallback;
-Cascadia Mono for code and file names.
-
-| Token | Size / line height | Weight | Use |
-|---|---|---|---|
-| `--fs-xs` | 12 / 16 | 500 | Pills, meta, table header |
-| `--fs-sm` | 13 / 18 | 400 | Secondary text, small buttons, labels |
-| `--fs-md` | 14 / 20 | 400 | Body, buttons, inputs |
-| `--fs-lg` | 16 / 22 | 600 | Section titles, dialog titles |
-| `--fs-xl` | 26 / 30 | 600 | Page title (one per screen, centred, -0.02em) |
-| `--fs-2xl` | 32 / 36 | 600 | Match percentage, library totals (select step) |
-| `--fs-3xl` | 48 / 48 | 600 | Listening report hours (one per app) |
-
-Headings: tracking -0.01em. Numbers in tables and counters use
-`font-variant-numeric: tabular-nums`.
+`--font` Segoe UI Variable Text, `--font-display` Segoe UI Variable Display
+(the system's own; nothing is bundled). Body 14, secondary 13 / 12 in
+`--muted`; headings weight 600; big numbers in summary tiles weight 400 at
+`--fs-2xl` (28) with `tabular-nums`. No negative letter-spacing.
 
 ## Layout
 
-**Focused column** (chosen by the operator on 2026-12-20, replacing the left
-sidebar): one task on screen at a time.
+The shell (`src/routes/+page.svelte`), after Argus:
 
-- **Top bar** (56px): logo and name on the left; the five steps as pills in
-  the centre, the current one filled with a sliding surface pill and an
-  accent number, finished ones with a check; on the right the listening
-  report, the version label (opens What's new) and the settings menu.
-  Account status (Spotify, YouTube Music) lives in the settings menu.
-  Under 1000px the report shows only its icon; under 860px steps other
-  than the current one show only their number.
-- **Content**: a centred column, `--col` (800px) wide, 32px from the top.
-  Page title and subtitle are centred; everything below shares the
-  column's left and right edges.
-- **Bottom bar** (64px): Back on the left, hint and the primary action on
-  the right, aligned to the same column.
+- **Title row** (52px): logo and name on the left; a centred search box
+  (focus with Ctrl+F) that filters the list on the steps that have one and
+  rests dimmed elsewhere; on the right the listening report and settings as
+  bordered 36×32 tool buttons.
+- **Tab row** (40px): the five steps and the listening report as tabs; the
+  current one bold with a 16px accent underline that slides between tabs;
+  finished steps carry a green check.
+- **Content**: steps 2–4 and the report are *wide* (the whole window, 12px
+  inset; each page lays itself out as a full-height grid and scrolls inside
+  its own panes). Steps 0–1 are forms and stay in an 800px column with a
+  left-aligned title and subtitle.
+- **Status bar** (48px): chips on the left (version → What's new, Spotify
+  and YouTube Music with a status dot and a short summary, "Sample data" in
+  the browser build); on the right the hint or selection summary, Back and
+  the primary action.
 
-## Select step
+## Patterns
 
-"What should we move?" (`StepSelect.svelte`, redesigned 2026-12-21 after the
-operator found the flat row stack too plain):
-
-- **Your library** first: liked songs and saved albums as two cards side by
-  side (one spans the row when the other is missing). Name, the total in
-  `--fs-2xl`, a checkbox; below a hairline, how liked songs move (two
-  option rows, privacy when they become a playlist) or where albums go.
-  A selected card takes the `--accent-line` border. "Show songs" opens one
-  shared preview under the cards.
-- **Playlists**: title with the count; on the right one privacy switch for
-  every list (a segment is lit only while all lists share it). The panel
-  head (select all, search, "n / m selected") sticks to the top while
-  scrolling. Rows: checkbox, 40px cover (image when the core sends one,
-  otherwise initials), name, a sub line of song count, owner and sync
-  state ("Previously transferred" in `--info` with a refresh icon, new
-  songs in `--ok`), then a quiet per-list privacy select (borderless until
-  hover, hidden while the row is off) and the preview chevron.
-- The selection summary ("7 lists selected, 60 unique songs") sits in the
-  bottom bar beside the primary action.
-- Preview: `npm run dev` then `/?demo=big` loads a 1,174-song, 44-list
-  sample library with long Turkish names.
+- **Summary tiles**: one bordered card split into equal tiles by vertical
+  hairlines; each tile a series dot and label, the big number, a muted
+  sub-line. A tile that opens something is a button and takes `--row-sel`
+  while it is current.
+- **Table card**: a header line (count, filters, bulk actions as a
+  segmented control), a 34px column-header row, 40px rows; group headers
+  are sticky with a coloured square dot, name, count badge and a tinted
+  line. The current row gets `--row-sel` and a 3px accent bar on the left.
+- **Detail pane** (340px, hidden under 900px): header with a 56px cover and
+  title, two mini tiles, a property list (`dl`), then the items. With no
+  current row it shows a Tips card and a short summary.
+- **Settings card rows** (forms, Windows Settings style): icon tile, title
+  and one-line description on the left, the control on the right; rows
+  grouped in one card with hairlines; expanders open in place.
+- **InfoBar**: small icon, bold title, text, a tinted status background,
+  4px radius; for notes and warnings instead of large cards.
 
 ## Updates
 
@@ -174,24 +128,21 @@ section title is larger than below it (24 / 12).
 
 | Element | Size |
 |---|---|
-| Button | 32 high (`.sm` 28, `.lg` 40), padding 0 14 |
-| Input / select | 36 high |
-| Checkbox | 16, radius 4 |
-| List cover | 40, `--r`; placeholder: two initials on `--bg-2` |
-| Library card art | 48, `--r-lg`, accent-soft |
-| Top bar | 56 high |
-| Content column | `--col` 800 max, 24 side padding |
-| Bottom bar | 64 high, actions aligned to the column |
-| `--r-xs` | 4 (checkbox, kbd, code) |
-| `--r-sm` | 6 (small buttons, menu items) |
-| `--r` | 8 (buttons, inputs, list rows) |
-| `--r-lg` | 12 (cards, panels) |
-| `--r-xl` | 14 (dialogs) |
+| Button | 32 high (`.sm` 28, `.lg` 40), padding 0 12, regular weight |
+| Input / select | 32 high; focus = accent bottom edge (Fluent) |
+| Checkbox | 16, radius 3 |
+| Table row | 40 high; column header 34; group header 36 |
+| Row cover | 24, `--r-xs`; detail cover 56, `--r` |
+| Title row / tab row / status bar | 52 / 40 / 48 high |
+| Detail pane | 340 wide (300 under 1180px, hidden under 900px) |
+| `--r-xs` | 3 (checkbox, kbd, segments) |
+| `--r-sm`, `--r` | 4 (buttons, inputs, menu items, rows) |
+| `--r-lg`, `--r-xl` | 8 (cards, panes, menus, dialogs) |
 
 ## Elevation
 
 - Cards: `--surface` + 1px `--line`, no shadow.
-- `--shadow-xs`: selected segment, switch knob, sidebar indicator.
+- `--shadow-xs`: selected segment, switch knob.
 - `--shadow-pop`: menus and toasts.
 - `--shadow-dialog`: dialogs, over a `--scrim` backdrop.
 

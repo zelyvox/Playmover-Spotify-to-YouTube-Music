@@ -211,6 +211,7 @@
   }
 
   const lib = $derived(app.library);
+  const listTracks = $derived(lib ? lib.playlists.reduce((n, p) => n + p.tracks.length, 0) : 0);
   const canFold = $derived(!!lib && app.source !== "link");
   const modesOpen = $derived(!canFold || showModes);
   const SOURCE_LABEL: Record<Exclude<SourceKind, "">, Key> = {
@@ -223,8 +224,8 @@
   function onTabKey(e: KeyboardEvent) {
     const idx = MODES.findIndex((m) => m.id === mode);
     let n = idx;
-    if (e.key === "ArrowRight") n = (idx + 1) % MODES.length;
-    else if (e.key === "ArrowLeft") n = (idx - 1 + MODES.length) % MODES.length;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") n = (idx + 1) % MODES.length;
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") n = (idx - 1 + MODES.length) % MODES.length;
     else return;
     e.preventDefault();
     mode = MODES[n].id;
@@ -233,17 +234,21 @@
 </script>
 
 {#if lib}
-  <div class={["summary card", { folds: canFold }]} transition:slide={{ duration: dur(240), easing: easeOut }}>
-    <div class="sum-head">
-      <div class="okmark"><Icon name="check" size={16} stroke={2.6} /></div>
-      <div>
-        <h3>{t("src.ready")}</h3>
-        <p class="muted">{t("src.readySource", { source: app.source ? t(SOURCE_LABEL[app.source]) : "" })}</p>
-      </div>
+  <section class="ready" transition:slide={{ duration: dur(240), easing: easeOut }}>
+    <div class="ready-head">
+      <span class="okmark"><Icon name="check" size={13} stroke={2.8} /></span>
+      <h3>{t("src.ready")}</h3>
+      <span class="muted src-name">{t("src.readySource", { source: app.source ? t(SOURCE_LABEL[app.source]) : "" })}</span>
       <div class="spacer"></div>
       {#if app.listening}
         <button class="btn sm" onclick={() => (app.view = "report")}>
           <Icon name="chart" size={15} /> {t("nav.report")}
+        </button>
+      {/if}
+      {#if canFold}
+        <button class="btn sm" aria-expanded={modesOpen} aria-controls="source-modes" onclick={() => (showModes = !showModes)}>
+          <span class={["chev", { up: modesOpen }]}><Icon name="chevronDown" size={14} /></span>
+          {modesOpen ? t("src.hideSources") : t("src.otherSource")}
         </button>
       {/if}
       <button
@@ -256,43 +261,49 @@
         <Icon name="trash" size={15} /> {t("common.clear")}
       </button>
     </div>
-    <div class="stats">
-      <div class="stat">
-        <span class="sv"><Num value={lib.liked.length} /></span>
-        <span class="sl"><Icon name="heart" size={14} /> {t("src.stat.liked")}</span>
+    <div class="tiles">
+      <div class="tile">
+        <span class="tl1"><span class="dot" style:background="var(--c1)"></span>{t("src.tile.liked")}</span>
+        <span class="big"><Num value={lib.liked.length} /></span>
+        <span class="tl3">{t("src.stat.liked")}</span>
       </div>
-      <div class="stat">
-        <span class="sv"><Num value={lib.playlists.length} /></span>
-        <span class="sl"><Icon name="list" size={14} /> {t("src.stat.playlists")}</span>
+      <div class="tile">
+        <span class="tl1"><span class="dot" style:background="var(--c2)"></span>{t("src.tile.playlists")}</span>
+        <span class="big"><Num value={lib.playlists.length} /></span>
+        <span class="tl3">{t("src.tile.listsSub", { n: listTracks })}</span>
       </div>
       {#if lib.albums?.length}
-        <div class="stat">
-          <span class="sv"><Num value={lib.albums.length} /></span>
-          <span class="sl"><Icon name="disc" size={14} /> {t("src.stat.albums")}</span>
+        <div class="tile">
+          <span class="tl1"><span class="dot" style:background="var(--c3)"></span>{t("src.tile.albums")}</span>
+          <span class="big"><Num value={lib.albums.length} /></span>
+          <span class="tl3">{t("src.stat.albums")}</span>
         </div>
       {/if}
-      <div class="stat">
-        <span class="sv"><Num value={app.trackTotal} /></span>
-        <span class="sl"><Icon name="music" size={14} /> {t("src.stat.total")}</span>
+      <div class="tile">
+        <span class="tl1"><span class="dot" style:background="var(--c4)"></span>{t("src.tile.total")}</span>
+        <span class="big"><Num value={app.trackTotal} /></span>
+        <span class="tl3">{t("src.stat.total")}</span>
       </div>
-      <div class="stat">
-        <span class="sv dim"><Num value={lib.skipped} /></span>
-        <span class="sl" title={t("src.stat.skippedHint")}>{t("src.stat.skipped")}</span>
+      <div class="tile" title={t("src.stat.skippedHint")}>
+        <span class="tl1"><span class="dot dim"></span>{t("src.tile.skipped")}</span>
+        <span class="big dim"><Num value={lib.skipped} /></span>
+        <span class="tl3">{t("src.tile.skippedSub")}</span>
       </div>
     </div>
-  </div>
-{/if}
-
-{#if canFold}
-  <button class="btn sm ghost other" aria-expanded={modesOpen} aria-controls="source-modes" onclick={() => (showModes = !showModes)}>
-    <span class={["chev", { up: modesOpen }]}><Icon name="chevronDown" size={14} /></span>
-    {modesOpen ? t("src.hideSources") : t("src.otherSource")}
-  </button>
+  </section>
 {/if}
 
 {#if modesOpen}
 <div id="source-modes" transition:slide={{ duration: dur(T.med), easing: easeOut }}>
-<div class="modes" role="tablist" aria-label={t("src.modesLabel")} tabindex="-1" onkeydown={onTabKey}>
+<h3 class="gtitle" id="modes-title">{t("src.modesLabel")}</h3>
+<div
+  class="modes"
+  role="tablist"
+  aria-label={t("src.modesLabel")}
+  aria-orientation="vertical"
+  tabindex="-1"
+  onkeydown={onTabKey}
+>
   {#each MODES as m (m.id)}
     <button
       id="tab-{m.id}"
@@ -303,14 +314,13 @@
       tabindex={mode === m.id ? 0 : -1}
       onclick={() => (mode = m.id)}
     >
-      <span class="mi"><Icon name={m.icon} size={18} /></span>
-      <span class="mt">
-        <span class="mtt">{t(m.title)}</span>
-        <span class={["badge", { need: m.need, rec: m.rec }]} title={m.hint ? t(m.hint) : undefined}>
-          {#if m.need}<Icon name="info" size={11} stroke={2.4} />{/if}{t(m.badge)}
-        </span>
+      <span class="ic"><Icon name={m.icon} size={18} /></span>
+      <span class="txt">
+        <span class="tt">{t(m.title)}</span>
+        <span class="td">{t(m.desc)}</span>
       </span>
-      <span class="sr-only">{t(m.desc)}</span>
+      <span class={["pill", m.rec ? "info" : m.need ? "warn" : "neutral"]} title={m.hint ? t(m.hint) : undefined}>{t(m.badge)}</span>
+      <span class="radio" aria-hidden="true"></span>
     </button>
   {/each}
 </div>
@@ -319,42 +329,45 @@
   {#key mode}
   <div class="pane" in:fly={{ y: 6, duration: dur(220), easing: easeOut }}>
   {#if mode === "export"}
-    <div class="cols">
-      <div>
-        <h3>{t("src.export.howTitle")}</h3>
-        <ol class="guide">
-          <li>
-            {t("src.export.s1a")}
-            <button class="linklike" onclick={() => api.openExternal("https://www.spotify.com/account/privacy/")}>
-              {t("src.export.s1link")} <Icon name="external" size={13} />
-            </button>
-            {t("src.export.s1b")}
-          </li>
-          <li><Rich text={t("src.export.s2")} /></li>
-          <li><Rich text={t("src.export.s3")} /></li>
-          <li><Rich text={t("src.export.s4")} /></li>
-        </ol>
-      </div>
-      <div class="drop">
-        <div class="drop-ic"><Icon name="archive" size={22} stroke={1.6} /></div>
-        <p class="dt">{t("src.export.pickTitle")}</p>
-        <p class="dd muted">{t("src.export.pickNote")}</p>
-        <div class="row">
-          <button class="btn primary" disabled={loadingExport} onclick={() => loadExport(false)}>
-            {#if loadingExport}<span class="spinner"></span> {t("src.export.reading")}{:else}<Icon name="file" size={16} /> {t("src.export.pickZip")}{/if}
-          </button>
+    <div class="group">
+      <div class="srow">
+        <span class="ic"><Icon name="archive" size={18} /></span>
+        <span class="txt">
+          <span class="tt">{t("src.export.pickTitle")}</span>
+          <span class="td">{t("src.export.pickNote")}</span>
+        </span>
+        <div class="ctl">
           <button class="btn" disabled={loadingExport} onclick={() => loadExport(true)}>
             <Icon name="folder" size={16} /> {t("src.export.pickFolder")}
           </button>
+          <button class="btn primary" disabled={loadingExport} onclick={() => loadExport(false)}>
+            {#if loadingExport}<span class="spinner"></span> {t("src.export.reading")}{:else}<Icon name="file" size={16} /> {t("src.export.pickZip")}{/if}
+          </button>
+        </div>
+      </div>
+      <div class="srow tall">
+        <span class="ic"><Icon name="list" size={18} /></span>
+        <div class="txt">
+          <span class="tt">{t("src.export.howTitle")}</span>
+          <ol class="guide">
+            <li>
+              {t("src.export.s1a")}
+              <button class="linklike" onclick={() => api.openExternal("https://www.spotify.com/account/privacy/")}>
+                {t("src.export.s1link")} <Icon name="external" size={13} />
+              </button>
+              {t("src.export.s1b")}
+            </li>
+            <li><Rich text={t("src.export.s2")} /></li>
+            <li><Rich text={t("src.export.s3")} /></li>
+            <li><Rich text={t("src.export.s4")} /></li>
+          </ol>
         </div>
       </div>
     </div>
   {:else if mode === "link"}
-    <h3>{t("src.link.howTitle")}</h3>
-    <p class="muted lead"><Rich text={t("src.link.lead")} /></p>
-    <div class="limits">
+    <div class="ibar info">
       <Icon name="info" size={16} />
-      <div>
+      <div class="ib">
         <Rich text={t("src.link.limits")} />
         <div class="ways">
           <button class="way" onclick={() => (mode = "export")}>
@@ -368,165 +381,196 @@
         </div>
       </div>
     </div>
-    <form class="linkrow" onsubmit={addLinks}>
-      <div class="inwrap">
-        <Icon name="link" size={16} class="inicon" />
-        <input
-          class="input"
-          bind:value={linkInput}
-          placeholder="https://open.spotify.com/playlist/…"
-          aria-label={t("src.link.inputLabel")}
-          spellcheck="false"
-          autocomplete="off"
-        />
-      </div>
-      <button class="btn primary" type="submit" disabled={!linkInput.trim()}>
-        <Icon name="plus" size={16} stroke={2.2} /> {t("common.add")}
-      </button>
-    </form>
-    {#if links.length}
-      <ul class="links">
-        {#each links as l, i (l.url + i)}
-          <li class="lk {l.state}" transition:slide={{ duration: dur(200), easing: easeOut }}>
-            <span class="lkic">
-              {#if l.state === "loading"}<span class="spinner"></span>
-              {:else if l.state === "ok"}<span class="pop" in:fade={{ duration: dur(160) }}><Icon name="check" size={15} stroke={2.4} /></span>
-              {:else}<span class="pop" in:fade={{ duration: dur(160) }}><Icon name="alert" size={15} /></span>{/if}
-            </span>
-            <div class="lkb">
-              <div class="lkt">{l.state === "ok" ? l.name : l.url}</div>
-              <div class="lks">
-                {#if l.state === "loading"}{t("src.link.reading")}
-                {:else if l.state === "ok"}{t("common.songs", { n: l.count ?? 0 })}
-                {:else}{l.error}{/if}
-              </div>
-              {#if l.truncated}
-                <div class="trunc">
-                  <Icon name="alert" size={13} />
-                  <span>
-                    {l.total ? t("src.link.truncatedOf", { n: l.count ?? 0, total: l.total }) : t("src.link.truncated", { n: l.count ?? 0 })}
-                    <button class="linklike" onclick={() => (mode = "export")}>{t("src.link.useExport")}</button>
-                  </span>
-                </div>
-              {/if}
-            </div>
-            <button class="btn sm ghost" onclick={() => removeLink(i)} aria-label={t("src.link.remove")}>
-              <Icon name="x" size={15} />
+    <div class="group">
+      <div class="srow tall">
+        <span class="ic"><Icon name="link" size={18} /></span>
+        <div class="txt">
+          <span class="tt">{t("src.link.howTitle")}</span>
+          <span class="td"><Rich text={t("src.link.lead")} /></span>
+          <form class="linkrow" onsubmit={addLinks}>
+            <input
+              class="input"
+              bind:value={linkInput}
+              placeholder="https://open.spotify.com/playlist/…"
+              aria-label={t("src.link.inputLabel")}
+              spellcheck="false"
+              autocomplete="off"
+            />
+            <button class="btn primary" type="submit" disabled={!linkInput.trim()}>
+              <Icon name="plus" size={16} stroke={2.2} /> {t("common.add")}
             </button>
-          </li>
-        {/each}
-      </ul>
-    {:else}
-      <p class="empty faint">{t("src.link.empty")}</p>
-    {/if}
-  {:else}
-    {#if webAccount}
-      <div class="apiok first">
-        <div class="avatar"><Icon name="user" size={18} /></div>
-        <div>
-          <div class="an">{webAccount.displayName ?? t("src.web.account")}</div>
-          <div class="muted small">{t("src.web.connected")}</div>
+          </form>
         </div>
-        <div class="spacer"></div>
-        <button class="btn primary" disabled={!!webBusy} onclick={webLoad}>
-          {#if webBusy === "load"}<span class="spinner"></span> {t("common.loading")}{:else}<Icon name="download" size={16} /> {t("src.web.reload")}{/if}
-        </button>
-        <button class="btn ghost" disabled={!!webBusy} onclick={webLogout}>
-          <Icon name="logout" size={16} /> {t("src.web.logout")}
-        </button>
       </div>
-      {#if webBusy === "load"}
-        <p class="muted small reading" role="status">{t("src.web.reading")}</p>
-      {/if}
-    {:else}
-      <h3>{t("src.web.howTitle")}</h3>
-      <p class="muted lead"><Rich text={t("src.web.lead")} /></p>
-      {#if webBusy === "login"}
-        <div class="waiting" role="status">
-          <span class="spinner"></span>
-          <span>{t(webLearning ? "src.web.learning" : "src.web.waiting")}</span>
-          {#if !webLearning}<button class="btn sm" onclick={webCancel}>{t("common.cancel")}</button>{/if}
-        </div>
+      {#if links.length}
+        <ul class="links">
+          {#each links as l, i (l.url + i)}
+            <li class="lk {l.state}" transition:slide={{ duration: dur(200), easing: easeOut }}>
+              <span class="lkic">
+                {#if l.state === "loading"}<span class="spinner"></span>
+                {:else if l.state === "ok"}<span class="pop" in:fade={{ duration: dur(160) }}><Icon name="check" size={15} stroke={2.4} /></span>
+                {:else}<span class="pop" in:fade={{ duration: dur(160) }}><Icon name="alert" size={15} /></span>{/if}
+              </span>
+              <div class="lkb">
+                <div class="lkt">{l.state === "ok" ? l.name : l.url}</div>
+                <div class="lks">
+                  {#if l.state === "loading"}{t("src.link.reading")}
+                  {:else if l.state === "ok"}{t("common.songs", { n: l.count ?? 0 })}
+                  {:else}{l.error}{/if}
+                </div>
+                {#if l.truncated}
+                  <div class="trunc">
+                    <Icon name="alert" size={13} />
+                    <span>
+                      {l.total ? t("src.link.truncatedOf", { n: l.count ?? 0, total: l.total }) : t("src.link.truncated", { n: l.count ?? 0 })}
+                      <button class="linklike" onclick={() => (mode = "export")}>{t("src.link.useExport")}</button>
+                    </span>
+                  </div>
+                {/if}
+              </div>
+              <button class="btn sm ghost" onclick={() => removeLink(i)} aria-label={t("src.link.remove")}>
+                <Icon name="x" size={15} />
+              </button>
+            </li>
+          {/each}
+        </ul>
       {:else}
-        <button class="btn primary" onclick={webLogin}>
-          <Icon name="user" size={17} />
-          {t("src.web.login")}
-        </button>
+        <p class="empty faint">{t("src.link.empty")}</p>
       {/if}
-    {/if}
-    <div class="note">
-      <Icon name="shield" size={16} />
-      <p><Rich text={t("src.web.note")} /></p>
     </div>
-    <div class="warnbox">
-      <Icon name="info" size={18} />
-      <div>
-        <Rich text={t("src.web.trial")} />
-        <button class="linklike" onclick={() => (mode = "export")}>{t("src.web.trialAlt")}</button>
+  {:else}
+    <div class="group">
+      {#if webAccount}
+        <div class="srow">
+          <span class="avatar"><Icon name="user" size={16} /></span>
+          <span class="txt">
+            <span class="tt">{webAccount.displayName ?? t("src.web.account")}</span>
+            <span class="td">{t("src.web.title")}</span>
+          </span>
+          <div class="ctl">
+            <span class="pill ok">{t("src.web.connected")}</span>
+            <button class="btn ghost" disabled={!!webBusy} onclick={webLogout}>
+              <Icon name="logout" size={16} /> {t("src.web.logout")}
+            </button>
+            <button class="btn primary" disabled={!!webBusy} onclick={webLoad}>
+              {#if webBusy === "load"}<span class="spinner"></span> {t("common.loading")}{:else}<Icon name="download" size={16} /> {t("src.web.reload")}{/if}
+            </button>
+          </div>
+        </div>
+        {#if webBusy === "load"}
+          <div class="srow status" role="status" transition:slide={{ duration: dur(T.med), easing: easeOut }}>
+            <span class="ic"><span class="spinner"></span></span>
+            <span class="td">{t("src.web.reading")}</span>
+          </div>
+        {/if}
+      {:else}
+        <div class="srow">
+          <span class="ic"><Icon name="user" size={18} /></span>
+          <span class="txt">
+            <span class="tt">{t("src.web.howTitle")}</span>
+            <span class="td"><Rich text={t("src.web.lead")} /></span>
+          </span>
+          {#if webBusy !== "login"}
+            <div class="ctl">
+              <button class="btn primary" onclick={webLogin}>
+                <Icon name="user" size={16} />
+                {t("src.web.login")}
+              </button>
+            </div>
+          {/if}
+        </div>
+        {#if webBusy === "login"}
+          <div class="srow status" role="status" transition:slide={{ duration: dur(T.med), easing: easeOut }}>
+            <span class="ic"><span class="spinner"></span></span>
+            <span class="td">{t(webLearning ? "src.web.learning" : "src.web.waiting")}</span>
+            {#if !webLearning}<div class="ctl"><button class="btn sm" onclick={webCancel}>{t("common.cancel")}</button></div>{/if}
+          </div>
+        {/if}
+      {/if}
+    </div>
+
+    <div class="bars">
+      <div class="ibar neutral">
+        <Icon name="shield" size={16} />
+        <div class="ib"><strong>{t("src.web.noteTitle")}</strong> <Rich text={t("src.web.note")} /></div>
+      </div>
+      <div class="ibar warn">
+        <Icon name="info" size={16} />
+        <div class="ib">
+          <Rich text={t("src.web.trial")} />
+          <button class="linklike" onclick={() => (mode = "export")}>{t("src.web.trialAlt")}</button>
+        </div>
       </div>
     </div>
 
-    <button class="btn sm ghost other adv" aria-expanded={showApi} aria-controls="api-way" onclick={() => (showApi = !showApi)}>
-      <span class={["chev", { up: showApi }]}><Icon name="chevronDown" size={14} /></span>
-      {t("src.web.advanced")}
-    </button>
-    {#if showApi}
-    <div id="api-way" transition:slide={{ duration: dur(T.med), easing: easeOut }}>
-    <div class="warnbox">
-      <Icon name="alert" size={18} />
-      <div>
-        <Rich text={t("src.api.premium")} />
-        <button class="linklike" onclick={() => (mode = "export")}>{t("src.api.premiumAlt")}</button>
-      </div>
-    </div>
-    {#if apiStatus?.loggedIn}
-      <div class="apiok">
-        <div class="avatar"><Icon name="user" size={18} /></div>
-        <div>
-          <div class="an">{apiStatus.displayName ?? t("src.api.account")}</div>
-          <div class="muted small">{t("src.api.connectedAs", { id: (apiStatus.clientId ?? "").slice(0, 6) })}</div>
+    <div class="group exp">
+      <button class="srow exp-head" aria-expanded={showApi} aria-controls="api-way" onclick={() => (showApi = !showApi)}>
+        <span class="ic"><Icon name="key" size={18} /></span>
+        <span class="txt">
+          <span class="tt">{t("src.web.advanced")}</span>
+          <span class="td">{t("src.api.desc")}</span>
+        </span>
+        <span class={["chev", { up: showApi }]}><Icon name="chevronDown" size={16} /></span>
+      </button>
+      {#if showApi}
+        <div id="api-way" class="exp-body" transition:slide={{ duration: dur(T.med), easing: easeOut }}>
+          <div class="ibar warn">
+            <Icon name="alert" size={16} />
+            <div class="ib">
+              <Rich text={t("src.api.premium")} />
+              <button class="linklike" onclick={() => (mode = "export")}>{t("src.api.premiumAlt")}</button>
+            </div>
+          </div>
+          {#if apiStatus?.loggedIn}
+            <div class="srow inset">
+              <span class="avatar"><Icon name="user" size={16} /></span>
+              <span class="txt">
+                <span class="tt">{apiStatus.displayName ?? t("src.api.account")}</span>
+                <span class="td">{t("src.api.connectedAs", { id: (apiStatus.clientId ?? "").slice(0, 6) })}</span>
+              </span>
+              <div class="ctl">
+                <button class="btn ghost" disabled={!!apiBusy} onclick={apiLogout}>
+                  <Icon name="logout" size={16} /> {t("src.api.logout")}
+                </button>
+                <button class="btn primary" disabled={!!apiBusy} onclick={apiLoad}>
+                  {#if apiBusy === "load"}<span class="spinner"></span> {t("common.loading")}{:else}<Icon name="download" size={16} /> {t("src.api.load")}{/if}
+                </button>
+              </div>
+            </div>
+          {:else}
+            <ol class="guide api">
+              <li>
+                <button class="linklike" onclick={() => api.openExternal("https://developer.spotify.com/dashboard")}>
+                  {t("src.api.s1link")} <Icon name="external" size={13} />
+                </button>
+                <Rich text={t("src.api.s1")} />
+              </li>
+              <li>
+                <Rich text={t("src.api.s2")} />
+                <CopyField value={REDIRECT} />
+              </li>
+              <li><Rich text={t("src.api.s3")} /></li>
+            </ol>
+            <form class="linkrow" onsubmit={apiLogin}>
+              <div class="inwrap">
+                <Icon name="key" size={16} class="inicon" />
+                <input
+                  class="input mono"
+                  bind:value={clientId}
+                  placeholder={t("src.api.clientIdPlaceholder")}
+                  aria-label="Spotify Client ID"
+                  spellcheck="false"
+                  autocomplete="off"
+                />
+              </div>
+              <button class="btn primary" type="submit" disabled={!clientId.trim() || !!apiBusy}>
+                {#if apiBusy === "login"}<span class="spinner"></span> {t("src.api.waiting")}{:else}{t("src.api.login")}{/if}
+              </button>
+            </form>
+          {/if}
         </div>
-        <div class="spacer"></div>
-        <button class="btn primary" disabled={!!apiBusy} onclick={apiLoad}>
-          {#if apiBusy === "load"}<span class="spinner"></span> {t("common.loading")}{:else}<Icon name="download" size={16} /> {t("src.api.load")}{/if}
-        </button>
-        <button class="btn ghost" disabled={!!apiBusy} onclick={apiLogout}>
-          <Icon name="logout" size={16} /> {t("src.api.logout")}
-        </button>
-      </div>
-    {:else}
-      <ol class="guide api">
-        <li>
-          <button class="linklike" onclick={() => api.openExternal("https://developer.spotify.com/dashboard")}>
-            {t("src.api.s1link")} <Icon name="external" size={13} />
-          </button>
-          <Rich text={t("src.api.s1")} />
-        </li>
-        <li>
-          <Rich text={t("src.api.s2")} />
-          <CopyField value={REDIRECT} />
-        </li>
-        <li><Rich text={t("src.api.s3")} /></li>
-      </ol>
-      <form class="linkrow" onsubmit={apiLogin}>
-        <div class="inwrap">
-          <Icon name="key" size={16} class="inicon" />
-          <input
-            class="input mono"
-            bind:value={clientId}
-            placeholder={t("src.api.clientIdPlaceholder")}
-            aria-label="Spotify Client ID"
-            spellcheck="false"
-            autocomplete="off"
-          />
-        </div>
-        <button class="btn primary" type="submit" disabled={!clientId.trim() || !!apiBusy}>
-          {#if apiBusy === "login"}<span class="spinner"></span> {t("src.api.waiting")}{:else}{t("src.api.login")}{/if}
-        </button>
-      </form>
-    {/if}
+      {/if}
     </div>
-    {/if}
   {/if}
   </div>
   {/key}
@@ -535,70 +579,78 @@
 {/if}
 
 <style>
-  .summary {
-    padding: var(--s4) var(--s5);
+  .spacer {
+    flex: 1;
+  }
+
+  /* --- loaded library: header line + Argus summary tiles --- */
+  .ready {
     margin-bottom: var(--s6);
   }
-  .summary.folds {
-    margin-bottom: var(--s3);
+  .ready-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--s2);
+    min-height: 32px;
+    margin-bottom: var(--s2);
   }
-  .other {
-    margin: 0 0 var(--s6) calc(-1 * var(--s2));
+  .ready-head h3 {
+    font-size: var(--fs-md);
+    font-weight: 600;
+  }
+  .src-name {
+    font-size: var(--fs-sm);
+    margin-left: var(--s1);
+  }
+  .okmark {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--ok-soft);
+    color: var(--ok);
   }
   .chev {
     display: grid;
+    color: var(--muted);
     transition: transform var(--t) var(--ease);
   }
   .chev.up {
     transform: rotate(180deg);
   }
-  .sum-head {
-    display: flex;
-    align-items: center;
-    gap: var(--s3);
-  }
-  .sum-head h3 {
-    font-size: var(--fs-lg);
-  }
-  .sum-head p {
-    font-size: var(--fs-sm);
-  }
-  .okmark {
+  /* One bordered card, tiles divided by hairlines. The hairlines are drawn as
+     outward shadows clipped by the card, so they stay right when tiles wrap. */
+  .tiles {
     display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    background: var(--ok-soft);
-    color: var(--ok);
+    grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    overflow: hidden;
   }
-  .spacer {
-    flex: 1;
-  }
-  .stats {
-    margin-top: var(--s4);
-    padding-top: var(--s4);
-    border-top: 1px solid var(--line);
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
-    gap: var(--s4);
-  }
-  .stat {
+  .tile {
     display: flex;
     flex-direction: column;
     gap: 2px;
+    min-width: 0;
+    padding: var(--s3) var(--s4);
+    box-shadow:
+      -1px 0 0 0 var(--line),
+      0 -1px 0 0 var(--line);
     animation: rise var(--t-slow) var(--ease) both;
   }
-  .stat:nth-child(2) {
+  .tile:nth-child(2) {
     animation-delay: 30ms;
   }
-  .stat:nth-child(3) {
+  .tile:nth-child(3) {
     animation-delay: 60ms;
   }
-  .stat:nth-child(4) {
+  .tile:nth-child(4) {
     animation-delay: 90ms;
   }
-  .stat:nth-child(5) {
+  .tile:nth-child(5) {
     animation-delay: 120ms;
   }
   @keyframes rise {
@@ -607,72 +659,134 @@
       transform: translateY(4px);
     }
   }
-  .sv {
-    font-family: var(--font-display);
-    font-size: var(--fs-xl);
-    line-height: 28px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-    font-variant-numeric: tabular-nums;
-  }
-  .sv.dim {
-    color: var(--muted);
-  }
-  .sl {
-    display: inline-flex;
+  .tl1 {
+    display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
     font-size: var(--fs-sm);
+    color: var(--text-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: none;
+  }
+  .dot.dim {
+    background: var(--line-3);
+  }
+  .big {
+    margin-top: 2px;
+    font-family: var(--font-display);
+    font-size: var(--fs-2xl);
+    line-height: 36px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+  .big.dim {
     color: var(--muted);
+  }
+  .tl3 {
+    font-size: var(--fs-xs);
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
+  /* --- group titles (Windows Settings) --- */
+  .gtitle {
+    font-size: var(--fs-md);
+    font-weight: 600;
+    margin: 0 0 var(--s2) 2px;
+  }
+
+  /* --- source choice: a list of selectable settings rows --- */
   .modes {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--s3);
-    margin-bottom: var(--s6);
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    overflow: hidden;
+    margin-bottom: var(--s5);
   }
   .modes:focus {
     outline: none;
   }
-  /* Three compact cards in one row of the ~750px column. The longer
-     description stays for screen readers; the badge carries the gist. */
   .mode {
+    position: relative;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    column-gap: var(--s3);
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
     align-items: center;
-    text-align: left;
-    padding: var(--s3) var(--s4);
-    border-radius: var(--r-lg);
-    border: 1px solid var(--line);
-    background: var(--surface);
+    column-gap: var(--s4);
+    min-height: 60px;
+    padding: var(--s2) var(--s4);
+    border: 0;
+    background: transparent;
     color: var(--text);
     font: inherit;
+    text-align: left;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    transition:
-      border-color var(--t-fast) var(--ease-soft),
-      background-color var(--t-fast) var(--ease-soft),
-      box-shadow var(--t-fast) var(--ease-soft),
-      transform var(--t) var(--ease);
+    transition: background-color var(--t-fast) var(--ease-soft);
+  }
+  .mode + .mode {
+    border-top: 1px solid var(--line);
   }
   .mode:hover {
-    border-color: var(--line-2);
+    background: var(--hover);
   }
   .mode:active {
-    transform: scale(var(--press));
-    transition-duration: 60ms;
+    background: var(--press-bg);
+  }
+  .mode:focus-visible {
+    outline-offset: -2px;
   }
   .mode.on {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 1px var(--accent);
+    background: var(--row-sel);
   }
-  .mi {
+  .mode::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 10px;
+    bottom: 10px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--accent);
+    transform: scaleY(0);
+    transition: transform var(--t) var(--ease);
+  }
+  .mode.on::before {
+    transform: scaleY(1);
+  }
+  .radio {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 1.5px solid var(--check);
+    background: var(--surface);
+    transition:
+      border-width var(--t) var(--ease),
+      border-color var(--t-fast) var(--ease-soft);
+  }
+  .mode.on .radio {
+    border: 5px solid var(--accent);
+    background: var(--knob);
+  }
+
+  /* --- shared settings-row vocabulary --- */
+  .ic {
     display: grid;
     place-items: center;
     width: 32px;
     height: 32px;
+    flex: none;
     border-radius: var(--r);
     background: var(--bg-2);
     color: var(--muted);
@@ -680,84 +794,202 @@
       background-color var(--t) var(--ease),
       color var(--t) var(--ease);
   }
-  .mode.on .mi {
+  .mode.on .ic {
     background: var(--accent-soft);
     color: var(--accent);
   }
-  .mt {
+  .txt {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-    font-weight: 600;
-    font-size: var(--fs-md);
+    gap: 1px;
     min-width: 0;
   }
-  .mtt {
-    max-width: 100%;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .tt {
+    font-size: var(--fs-md);
+    color: var(--text);
   }
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
+  .td {
     font-size: var(--fs-xs);
-    font-weight: 500;
-    white-space: nowrap;
     color: var(--muted);
+    line-height: 1.45;
   }
-  .badge.rec {
-    color: var(--accent);
-  }
-  /* A requirement, not a perk: in the warning tone. */
-  .badge.need {
-    color: var(--warn);
-    cursor: help;
+  .td :global(strong) {
+    color: var(--text-2);
+    font-weight: 600;
   }
 
-  .panel h3 {
-    font-size: var(--fs-lg);
-    margin-bottom: var(--s3);
+  .group {
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    overflow: hidden;
   }
-  .lead {
-    margin: calc(-1 * var(--s1)) 0 var(--s4);
-    max-width: 640px;
+  .srow {
+    display: flex;
+    align-items: center;
+    gap: var(--s4);
+    min-height: 64px;
+    padding: var(--s3) var(--s4);
   }
-  /* Guide first, drop zone under it: one vertical reading line. */
-  .cols {
+  .srow.tall {
+    align-items: flex-start;
+  }
+  .srow > .txt {
+    flex: 1;
+  }
+  .group > :global(* + *) {
+    border-top: 1px solid var(--line);
+  }
+  .srow.status {
+    min-height: 48px;
+    padding-top: var(--s2);
+    padding-bottom: var(--s2);
+    background: var(--surface-2);
+  }
+  .srow.status .ic {
+    background: transparent;
+    color: var(--accent);
+  }
+  .srow.status .td {
+    flex: 1;
+    font-size: var(--fs-sm);
+    color: var(--text-2);
+  }
+  .ctl {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    flex: none;
+  }
+  .avatar {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  /* expander (Fluent) */
+  .exp {
+    margin-top: var(--s3);
+  }
+  .exp-head {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color var(--t-fast) var(--ease-soft);
+  }
+  .exp-head:hover {
+    background: var(--hover);
+  }
+  .exp-head:focus-visible {
+    outline-offset: -2px;
+  }
+  .exp-body {
+    padding: var(--s4) var(--s4) var(--s4) calc(var(--s4) + 32px + var(--s4));
+    overflow: hidden;
+  }
+  .srow.inset {
+    min-height: 0;
+    margin-top: var(--s3);
+    padding: var(--s3);
+    border-radius: var(--r);
+    background: var(--surface-2);
+  }
+
+  /* --- InfoBar (Fluent) --- */
+  .bars {
     display: flex;
     flex-direction: column;
-    gap: var(--s6);
+    gap: var(--s2);
+    margin-top: var(--s3);
   }
+  .ibar {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--s3);
+    padding: 10px var(--s3);
+    border-radius: var(--r);
+    border: 1px solid var(--line);
+    font-size: var(--fs-sm);
+    line-height: 1.5;
+    color: var(--text-2);
+  }
+  .ibar > :global(svg) {
+    flex: none;
+    margin-top: 2px;
+  }
+  .ibar :global(strong) {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .ib {
+    min-width: 0;
+  }
+  .ibar.info {
+    background: var(--info-soft);
+    margin-bottom: var(--s3);
+  }
+  .ibar.info > :global(svg) {
+    color: var(--info);
+  }
+  .ibar.warn {
+    background: var(--warn-soft);
+  }
+  .ibar.warn > :global(svg) {
+    color: var(--warn);
+  }
+  .ibar.neutral {
+    background: var(--surface-2);
+  }
+  .ibar.neutral > :global(svg) {
+    color: var(--muted);
+  }
+  .ibar .linklike {
+    font-size: inherit;
+  }
+  .ibar.warn .linklike {
+    color: var(--warn);
+    text-decoration-color: currentColor;
+  }
+
+  /* --- guides --- */
   .guide {
     list-style: none;
     counter-reset: g;
-    margin: 0;
+    margin: var(--s3) 0 var(--s1);
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--s3);
+    gap: var(--s2);
+    font-size: var(--fs-sm);
   }
   .guide li {
     counter-increment: g;
     position: relative;
-    padding-left: var(--s8);
+    padding-left: 28px;
     color: var(--text-2);
-    line-height: 1.55;
+    line-height: 1.5;
   }
   .guide li::before {
     content: counter(g);
     position: absolute;
     left: 0;
     top: 1px;
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
     display: grid;
     place-items: center;
     border-radius: 50%;
-    font-size: var(--fs-xs);
+    font-size: 11px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: var(--text-2);
@@ -768,7 +1000,7 @@
     font-weight: 600;
   }
   .guide.api {
-    margin: var(--s5) 0;
+    margin: var(--s4) 0;
   }
   .linklike {
     display: inline-flex;
@@ -789,49 +1021,14 @@
     text-decoration-color: currentColor;
   }
 
-  .drop {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    gap: var(--s1);
-    padding: var(--s8) var(--s5);
-    border-radius: var(--r-lg);
-    border: 1.5px dashed var(--line-2);
-    background: var(--surface);
-    transition: border-color var(--t) var(--ease-soft);
-  }
-  .drop:hover {
-    border-color: var(--accent-line);
-  }
-  .drop-ic {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    border-radius: var(--r-lg);
-    margin-bottom: var(--s2);
-    background: var(--bg-2);
-    color: var(--muted);
-  }
-  .dt {
-    font-weight: 600;
-  }
-  .dd {
-    font-size: var(--fs-sm);
-    margin-bottom: var(--s4);
-  }
-  .row {
-    display: flex;
-    gap: var(--s2);
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-
+  /* --- links --- */
   .linkrow {
     display: flex;
     gap: var(--s2);
+    margin-top: var(--s3);
+  }
+  .linkrow > .input {
+    flex: 1;
   }
   .inwrap {
     position: relative;
@@ -850,20 +1047,17 @@
   }
   .links {
     list-style: none;
-    margin: var(--s4) 0 0;
+    margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--line);
-    border-radius: var(--r-lg);
-    background: var(--surface);
-    overflow: hidden;
   }
   .lk {
     display: flex;
     align-items: center;
-    gap: var(--s3);
-    padding: 10px var(--s3);
+    gap: var(--s4);
+    min-height: 48px;
+    padding: var(--s2) var(--s4);
   }
   .lk + .lk {
     border-top: 1px solid var(--line);
@@ -882,32 +1076,28 @@
   .lkic {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    background: var(--bg-2);
+    width: 32px;
+    height: 24px;
+    flex: none;
     color: var(--muted);
   }
   .lk.ok .lkic {
     color: var(--ok);
-    background: var(--ok-soft);
   }
   .lk.error .lkic {
     color: var(--bad);
-    background: var(--bad-soft);
   }
   .lkb {
     flex: 1;
     min-width: 0;
   }
   .lkt {
-    font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .lks {
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
     color: var(--muted);
   }
   .lk.error .lks {
@@ -917,38 +1107,23 @@
     display: flex;
     gap: 6px;
     align-items: flex-start;
-    margin-top: var(--s1);
-    font-size: var(--fs-sm);
+    margin-top: 2px;
+    font-size: var(--fs-xs);
     color: var(--warn);
   }
   .trunc :global(svg) {
-    margin-top: 3px;
+    margin-top: 2px;
     flex: none;
   }
   .trunc .linklike {
     color: var(--warn);
     font-size: inherit;
   }
-  .limits {
-    display: flex;
-    gap: 10px;
-    margin: var(--s1) 0 var(--s4);
-    padding: var(--s3) var(--s4);
-    border-radius: var(--r);
-    font-size: var(--fs-sm);
-    color: var(--text-2);
-    background: var(--info-soft);
-  }
-  .limits > :global(svg) {
-    color: var(--info);
-    margin-top: 2px;
-    flex: none;
-  }
   .ways {
     display: flex;
     flex-wrap: wrap;
     gap: var(--s2);
-    margin-top: 10px;
+    margin-top: var(--s2);
   }
   .way {
     display: inline-flex;
@@ -961,7 +1136,7 @@
     background: var(--surface);
     color: var(--text-2);
     font: inherit;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
     cursor: pointer;
     transition:
       background-color var(--t-fast) var(--ease-soft),
@@ -981,95 +1156,19 @@
     font-weight: 600;
   }
   .empty {
-    margin-top: var(--s4);
+    padding: var(--s3) var(--s4) var(--s3) calc(var(--s4) + 32px + var(--s4));
     font-size: var(--fs-sm);
   }
 
-  .waiting {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--s3);
-    height: 40px;
-    padding: 0 var(--s1) 0 var(--s4);
-    border-radius: var(--r);
-    border: 1px solid var(--line);
-    background: var(--bg);
-    color: var(--text-2);
+  @media (max-width: 640px) {
+    .srow:not(.status) {
+      flex-wrap: wrap;
+    }
+    .mode {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+    .mode .pill {
+      display: none;
+    }
   }
-  .note {
-    display: flex;
-    gap: var(--s3);
-    margin: var(--s5) 0 var(--s4);
-    color: var(--muted);
-    font-size: var(--fs-sm);
-    max-width: 640px;
-  }
-  .note :global(svg) {
-    color: var(--faint);
-    flex: none;
-    margin-top: 2px;
-  }
-  .note :global(strong) {
-    color: var(--text-2);
-  }
-  .apiok.first {
-    margin-top: 0;
-  }
-  .reading {
-    margin-top: var(--s3);
-  }
-  .adv {
-    margin: var(--s5) 0 var(--s3) calc(-1 * var(--s2));
-  }
-  #api-way {
-    overflow: hidden;
-  }
-  .warnbox {
-    display: flex;
-    gap: var(--s3);
-    padding: var(--s3) var(--s4);
-    border-radius: var(--r);
-    color: var(--text-2);
-    background: var(--warn-soft);
-    font-size: var(--fs-sm);
-  }
-  .warnbox :global(svg) {
-    color: var(--warn);
-    margin-top: 1px;
-    flex: none;
-  }
-  .warnbox :global(strong) {
-    color: var(--text);
-  }
-  .warnbox .linklike {
-    color: var(--warn);
-    text-decoration-color: currentColor;
-  }
-  .apiok {
-    display: flex;
-    align-items: center;
-    gap: var(--s3);
-    margin-top: var(--s5);
-    padding: var(--s3) var(--s4);
-    border-radius: var(--r-lg);
-    border: 1px solid var(--line);
-    background: var(--surface);
-    flex-wrap: wrap;
-  }
-  .avatar {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    background: var(--bg-2);
-    color: var(--muted);
-  }
-  .an {
-    font-weight: 600;
-  }
-  .small {
-    font-size: var(--fs-sm);
-  }
-
 </style>

@@ -19,6 +19,37 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.3.0",
+    date: "2026-12-21",
+    notes: [
+      {
+        kind: "feature",
+        tr: "Yeni görünüm: Nakil artık bir Windows 11 uygulaması gibi. Sistem yazı tipi, sade gri yüzeyler, açık ve koyu temada Windows mavisi.",
+        en: "A new look: Nakil now feels like a Windows 11 app. The system font, calm grey surfaces and the Windows blue, in light and dark.",
+      },
+      {
+        kind: "feature",
+        tr: "Adımlar üstte sekme oldu; hesapların ve sürüm alttaki durum çubuğunda, ileri ve geri düğmeleriyle birlikte.",
+        en: "The steps are tabs at the top; your accounts and the version sit in the status bar at the bottom, next to Back and Next.",
+      },
+      {
+        kind: "feature",
+        tr: "Seçim, eşleştirme ve aktarım ekranları pencerenin tamamını kullanıyor: üstte özet kutuları, gruplu tablolar ve seçtiğin satırın ayrıntılarını gösteren yan panel.",
+        en: "The select, match and transfer steps use the whole window: summary tiles on top, grouped tables and a side pane with the details of the row you pick.",
+      },
+      {
+        kind: "feature",
+        tr: "Başlık çubuğunda arama: Ctrl+F ile listelerde, şarkılarda ve sanatçılarda ara.",
+        en: "Search in the title bar: press Ctrl+F to search playlists, songs and artists.",
+      },
+      {
+        kind: "feature",
+        tr: "Spotify hesabınla giriş (resmî olmayan yol): kitaplığın birkaç saniyede gelir, Premium gerekmez. Oturum Nakil kapanınca silinir.",
+        en: "Sign in with your Spotify account (unofficial): your library arrives in seconds, no Premium needed. The session is removed when Nakil closes.",
+      },
+    ],
+  },
+  {
     version: "0.2.0",
     date: "2026-12-21",
     notes: [

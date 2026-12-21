@@ -281,7 +281,7 @@ export async function spotifyWebCancel(): Promise<void> {
 }
 
 export async function spotifyWebLoad(): Promise<Library> {
-  await sleep(1600);
+  await sleep(4000);
   if (!webSignedIn) fail("auth", "Önce Spotify'a giriş yapmalısın.");
   return sampleLibrary();
 }

@@ -2,6 +2,7 @@
   import { onMount, tick } from "svelte";
   import { fade, fly, slide } from "svelte/transition";
   import { fx } from "$lib/fx.svelte";
+  import Eq from "./Eq.svelte";
   import { dur, easeOut, motion, T } from "$lib/motion.svelte";
   import Num from "./Num.svelte";
   import { app, errMessage, type SourceKind } from "$lib/state.svelte";
@@ -124,6 +125,15 @@
   let webBusy = $state<"" | "login" | "load" | "logout">("");
   // Set once the window reports a signed-in session (it then reads a few pages).
   let webLearning = $state(false);
+  // After sign-in the app reads the library for a while: show it big, not as
+  // a footnote (operator: the small "Loading…" was easy to miss).
+  const webWorking = $derived(webBusy === "load" || (webBusy === "login" && webLearning));
+  $effect(() => {
+    fx.busy = webWorking || app.matching || app.transferring;
+  });
+  function intoView(node: HTMLElement) {
+    requestAnimationFrame(() => node.scrollIntoView({ block: "nearest", behavior: motion.reduced ? "auto" : "smooth" }));
+  }
   // The developer-app way lives under "Advanced" in the same panel.
   let showApi = $state(false);
 
@@ -259,6 +269,18 @@
     <JourneyHero />
   </div>
 {/if}
+
+{#snippet busyCard()}
+  <div class="busy" role="status" aria-live="polite" {@attach intoView} transition:slide={{ duration: dur(T.slow), easing: easeOut }}>
+    <span class="bvin" aria-hidden="true"><span class="spinner"></span></span>
+    <div class="btx">
+      <span class="btt">{t(webBusy === "load" ? "src.busy.reading" : "src.busy.learning")}</span>
+      <span class="bsb">{t("src.busy.sub")}</span>
+      <span class="bbar" aria-hidden="true"><span></span></span>
+    </div>
+    <span class="beq" aria-hidden="true"><Eq active size={26} bars={5} color="var(--accent)" /></span>
+  </div>
+{/snippet}
 
 {#if lib}
   <section class="ready" transition:slide={{ duration: dur(240), easing: easeOut }}>
@@ -501,12 +523,7 @@
             </button>
           </div>
         </div>
-        {#if webBusy === "load"}
-          <div class="srow status" role="status" transition:slide={{ duration: dur(T.med), easing: easeOut }}>
-            <span class="ic"><span class="spinner"></span></span>
-            <span class="td">{t("src.web.reading")}</span>
-          </div>
-        {/if}
+        {#if webWorking}{@render busyCard()}{/if}
       {:else}
         <div class="srow">
           <span class="ic"><Icon name="user" size={18} /></span>
@@ -523,7 +540,9 @@
             </div>
           {/if}
         </div>
-        {#if webBusy === "login"}
+        {#if webWorking}
+          {@render busyCard()}
+        {:else if webBusy === "login"}
           <div class="srow status" role="status" transition:slide={{ duration: dur(T.med), easing: easeOut }}>
             <span class="ic"><span class="spinner"></span></span>
             <span class="td">{t(webLearning ? "src.web.learning" : "src.web.waiting")}</span>
@@ -644,6 +663,82 @@
 <style>
   .spacer {
     flex: 1;
+  }
+
+  /* --- big busy card while the library is read --- */
+  .busy {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--s5);
+    margin: 0 var(--s3) var(--s3);
+    padding: var(--s5) var(--s5);
+    border: 1px solid var(--accent-line);
+    border-radius: var(--r-lg);
+    background: var(--accent-soft);
+    overflow: hidden;
+    animation: busy-glow 2.4s ease-in-out infinite;
+  }
+  @keyframes busy-glow {
+    50% {
+      box-shadow: 0 0 0 4px var(--focus-ring);
+    }
+  }
+  .bvin {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    flex: none;
+  }
+  .bvin .spinner {
+    transform-origin: center;
+    scale: 3.4;
+  }
+  .btx {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .btt {
+    font-family: var(--font-display);
+    font-size: var(--fs-lg);
+    font-weight: 600;
+  }
+  .bsb {
+    font-size: var(--fs-sm);
+    color: var(--text-2);
+  }
+  .bbar {
+    position: relative;
+    display: block;
+    height: 4px;
+    margin-top: 6px;
+    border-radius: 99px;
+    background: var(--line);
+    overflow: hidden;
+  }
+  .bbar span {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 35%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #1db954, #4fb8e8, #9f8cff, #ff0033);
+    animation: busy-slide 1.6s var(--ease-move) infinite;
+  }
+  @keyframes busy-slide {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(290%);
+    }
+  }
+  .beq {
+    flex: none;
+    display: grid;
   }
 
   /* --- next step, under the tiles --- */

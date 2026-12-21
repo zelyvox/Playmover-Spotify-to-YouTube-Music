@@ -52,6 +52,15 @@ export function errMessage(e: unknown): string {
   return e && typeof e === "object" && "message" in e ? String((e as AppError).message) : String(e ?? "");
 }
 
+/** Keys of the songs an item really sends: one per distinct video, in order. */
+export function sentKeys(it: PlanItem): string[] {
+  const seen = new Set<string>();
+  return it.trackKeys.filter((_, i) => {
+    const v = it.videoIds[i];
+    return !seen.has(v) && !!seen.add(v);
+  });
+}
+
 /** What the user decided for one track: a specific song, or skip (null). */
 export type Decision = YtmSong | null;
 
@@ -91,7 +100,10 @@ class AppState {
   // transfer
   report = $state<TransferReport | null>(null);
   transferJobId = $state<string | null>(null);
-  transferProgress = $state<Record<string, { done: number; total: number; message: string }>>({});
+  /** By position in the plan: two playlists may share a name. */
+  transferProgress = $state<Record<number, { done: number; total: number; message: string }>>({});
+  /** The selection `report` is about. */
+  #reportFor = "";
   /** Set by the transfer step while its plan can start; the footer's primary
    * action calls it so every step keeps its main action in the same place. */
   startTransfer = $state<(() => void) | null>(null);
@@ -111,8 +123,28 @@ class AppState {
   go(step: number) {
     if (step < 0 || step >= STEPS.length) return;
     this.view = "wizard";
+    // Coming back with another selection: the old result would hide the new plan.
+    if (step === 4 && this.report && !this.transferring && this.#selectionId() !== this.#reportFor) this.report = null;
     this.step = step;
     if (step > this.reached) this.reached = step;
+  }
+
+  #selectionId(): string {
+    const ids = Object.keys(this.selected).filter((k) => this.selected[k]);
+    return JSON.stringify([ids.sort(), this.likedMode]);
+  }
+
+  /** Show the outcome of a transfer of the current selection. */
+  setReport(r: TransferReport) {
+    this.report = r;
+    this.#reportFor = this.#selectionId();
+  }
+
+  /** Leave the finished transfer and pick what to move next. */
+  newTransfer() {
+    this.report = null;
+    this.transferProgress = {};
+    this.go(2);
   }
 
   /** Whether step `i` has everything it needs. */
@@ -258,6 +290,14 @@ class AppState {
     return this.selectedTracks.filter((t) => !(trackKey(t) in this.matchCache));
   }
 
+  /** Selected tracks whose search failed and that the user did not settle by hand. */
+  get failedTracks(): Track[] {
+    return this.selectedTracks.filter((t) => {
+      const k = trackKey(t);
+      return !!this.matchCache[k]?.searchFailed && !(k in this.decisions);
+    });
+  }
+
   /** Match rows for the current selection, in order; result is null until matched. */
   readonly matchRows: { key: string; track: Track; result: MatchResult | null }[] = $derived(
     this.selectedTracks.map((t) => {
@@ -291,9 +331,12 @@ class AppState {
       const trackKeys: string[] = [];
       const seen = new Set<string>();
       for (const t of ts) {
-        const v = vids.get(trackKey(t));
-        if (v && !seen.has(v.videoId)) {
-          seen.add(v.videoId);
+        const k = trackKey(t);
+        const v = vids.get(k);
+        // Two tracks may share a video. Both go in, or smart sync would call
+        // the second one new forever; the core sends the video once.
+        if (v && !seen.has(k)) {
+          seen.add(k);
           videoIds.push(v.videoId);
           trackKeys.push(v.key);
         }
@@ -309,7 +352,16 @@ class AppState {
     if (this.selected[LIKED_ID] && lib.liked.length) {
       items.push(
         this.likedMode === "like"
-          ? { kind: "liked", name: t("liked.name"), description: null, privacy: "PRIVATE", ...ids(lib.liked), ...syncFields(null) }
+          ? {
+              kind: "liked",
+              name: t("liked.name"),
+              description: null,
+              privacy: "PRIVATE",
+              ...ids(lib.liked),
+              sourceId: null,
+              // Songs liked by an earlier run are skipped (liking twice changes nothing).
+              onlyNew: true,
+            }
           : {
               kind: "playlist",
               name: t("liked.playlistName"),
@@ -372,7 +424,7 @@ class AppState {
         title: row.track.title,
         artists: row.track.artists,
         playlist: (lists.get(row.key) ?? []).join(", "),
-        reason: skipped ? "skipped" : "not_found",
+        reason: skipped ? "skipped" : row.result.searchFailed ? "failed" : "not_found",
       });
     }
     for (const it of this.report?.items ?? []) {

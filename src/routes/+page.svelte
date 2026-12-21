@@ -493,9 +493,15 @@
           {t("xfer.start")}
           <Icon name="arrowRight" size={14} stroke={2.2} />
         </button>
-      {:else if app.report && app.listening}
-        <button class="btn sm" onclick={() => showView("report")}>
-          <Icon name="chart" size={14} /> {t("nav.report")}
+      {:else if app.report && !app.transferring}
+        {#if app.listening}
+          <button class="btn sm" onclick={() => showView("report")}>
+            <Icon name="chart" size={14} /> {t("nav.report")}
+          </button>
+        {/if}
+        <button class="btn primary" onclick={() => { app.newTransfer(); main?.scrollTo({ top: 0 }); }}>
+          {t("xfer.again")}
+          <Icon name="arrowRight" size={14} stroke={2.2} />
         </button>
       {/if}
     {/if}

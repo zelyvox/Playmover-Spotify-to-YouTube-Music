@@ -144,6 +144,10 @@ export const saveReportCsv = (report: TransferReport, title: string, defaultName
 export const chooseMatch = (key: string, song: YtmSong | null) =>
   isTauri ? call<void>("choose_match", { key, song }) : wrapMock(mock.chooseMatch(key, song));
 
+/** Take a manual pick back: remember the match as it was before it. */
+export const restoreMatch = (result: MatchResult) =>
+  isTauri ? call<void>("restore_match", { result }) : wrapMock(mock.restoreMatch(result));
+
 export const syncStatus = (playlists: Playlist[]) =>
   isTauri
     ? call<Record<string, SyncInfo>>("sync_status", { playlists })

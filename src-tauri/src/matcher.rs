@@ -329,6 +329,7 @@ pub fn pick(t: &Track, candidates: Vec<YtmSong>) -> MatchResult {
             alternatives: Vec::new(),
             cached: false,
             manual: false,
+            search_failed: false,
         },
         Some((conf, best)) => {
             let status = if conf >= MATCHED {
@@ -347,6 +348,7 @@ pub fn pick(t: &Track, candidates: Vec<YtmSong>) -> MatchResult {
                 alternatives: it.take(4).map(|(_, c)| c).collect(),
                 cached: false,
                 manual: false,
+                search_failed: false,
             }
         }
     }

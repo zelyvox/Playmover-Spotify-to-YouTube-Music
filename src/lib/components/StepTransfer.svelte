@@ -6,7 +6,7 @@
   import { untrack } from "svelte";
   import { dur, stagger, easeOut, T, motion } from "$lib/motion.svelte";
   import { Eta, etaText } from "$lib/eta.svelte";
-  import { app } from "$lib/state.svelte";
+  import { app, sentKeys } from "$lib/state.svelte";
   import * as api from "$lib/api";
   import { updater } from "$lib/updater.svelte";
   import { t, num, i18n, type Key } from "$lib/i18n/index.svelte";
@@ -16,7 +16,7 @@
   import TransferStage from "./TransferStage.svelte";
 
   const plan = $derived(app.buildPlan());
-  const totalSongs = $derived(plan.items.reduce((n, i) => n + i.videoIds.length, 0));
+  const totalSongs = $derived(plan.items.reduce((n, i) => n + sentKeys(i).length, 0));
   const missing: MissingRow[] = $derived(app.report ? app.missingRows() : []);
 
   const ICON = { liked: "heart", playlist: "list", albums: "disc" } as const;
@@ -58,12 +58,15 @@
     endSettle();
     const un = await api.onTransferProgress((e) => {
       if (e.jobId !== jobId) return;
-      app.transferProgress[e.item] = { done: e.done, total: e.total, message: e.message };
+      app.transferProgress[e.index] = { done: e.done, total: e.total, message: e.message };
     });
     try {
-      app.report = await api.runTransfer(jobId, p);
-      const added = app.report.items.reduce((n, i) => n + i.added, 0);
-      if (app.report.cancelled) app.toast("info", t("xfer.cancelledToast"), t("xfer.addedSoFar", { n: added }));
+      const rep = await api.runTransfer(jobId, p);
+      app.setReport(rep);
+      const added = rep.items.reduce((n, i) => n + i.added, 0);
+      const problem = rep.items.find((i) => i.error);
+      if (rep.cancelled) app.toast("info", t("xfer.cancelledToast"), t("xfer.addedSoFar", { n: added }));
+      else if (problem) app.toast("error", t("xfer.problemTitle"), problem.error ?? "", 9000);
       else {
         app.toast("success", t("xfer.doneToast"), t("xfer.addedSoFar", { n: added }));
         // The stage stays a moment to land the last songs, then folds away.
@@ -132,27 +135,33 @@
   });
 
   // --- tiles and progress ---------------------------------------------------
+  /** The run ended, but an item stopped with an error. */
+  const hasProblem = $derived(!!app.report?.items.some((i) => i.error));
+  const outcome = $derived(app.report?.cancelled ? t("xfer.cancelledTitle") : hasProblem ? t("xfer.problemTitle") : t("xfer.doneTitle"));
   const phase = $derived(app.report ? "done" : app.transferring ? "run" : "plan");
   const listItems = $derived(plan.items.filter((i) => i.kind === "playlist").length);
   const likedItem = $derived(plan.items.find((i) => i.kind === "liked"));
   const albumsItem = $derived(plan.items.find((i) => i.kind === "albums"));
 
   /** Work in one item: songs, or albums for the album item. */
-  const size = (it: PlanItem) => (it.kind === "albums" ? (it.albums?.length ?? 0) : it.videoIds.length);
+  const size = (it: PlanItem) => (it.kind === "albums" ? (it.albums?.length ?? 0) : sentKeys(it).length);
   const overall = $derived.by(() => {
     let done = 0;
     let all = 0;
-    for (const it of plan.items) {
-      const p = app.transferProgress[it.name];
-      all += p && p.total ? p.total : size(it);
+    for (const [i, it] of plan.items.entries()) {
+      const p = app.transferProgress[i];
+      // Total 0 is real: nothing new to add to this list.
+      all += p ? p.total : size(it);
       done += p ? p.done : 0;
     }
     return { done, all, frac: all ? Math.min(1, done / all) : 0 };
   });
   const current = $derived.by(() => {
-    for (const it of plan.items) {
-      const p = app.transferProgress[it.name];
-      if (p && !(p.total && p.done >= p.total)) return { it, p };
+    // Items run in order, so the last one heard of is the running one; an
+    // earlier unfinished one stopped with an error.
+    for (let i = plan.items.length - 1; i >= 0; i--) {
+      const p = app.transferProgress[i];
+      if (p) return p.done < p.total ? { it: plan.items[i], i, p } : null;
     }
     return null;
   });
@@ -171,20 +180,18 @@
   });
 
   // Items that finished during this run, newest first.
-  let finished = $state<string[]>([]);
+  let finished = $state<number[]>([]);
   $effect(() => {
     if (!app.transferring) {
       untrack(() => (finished = []));
       return;
     }
-    const names = plan.items
-      .filter((it) => {
-        const p = app.transferProgress[it.name];
-        return !!p && p.total > 0 && p.done >= p.total;
-      })
-      .map((it) => it.name);
+    const ended = plan.items.flatMap((_, i) => {
+      const p = app.transferProgress[i];
+      return p && p.done >= p.total ? [i] : [];
+    });
     untrack(() => {
-      const fresh = names.filter((n) => !finished.includes(n));
+      const fresh = ended.filter((n) => !finished.includes(n));
       if (fresh.length) finished = [...fresh.reverse(), ...finished];
     });
   });
@@ -198,8 +205,6 @@
     if (it.kind === "albums") return t("albums.toLibrary");
     return it.privacy ? t(PRIV[it.privacy]) : "YouTube Music";
   }
-  const privacyByName = $derived(new Map(plan.items.map((i) => [i.name, i.privacy] as const)));
-
 </script>
 
 <div class="xf">
@@ -223,8 +228,8 @@
           <span class="tl3">{totals.failed ? t("xfer.failedCount", { n: totals.failed }) : t("xfer.tile.missingSub")}</span>
         </div>
         <div class="tile">
-          <span class="tl1"><span class="dot" style:background={app.report.cancelled ? "var(--warn)" : "var(--c1)"}></span>{t("xfer.col.status")}</span>
-          <span class="big sm">{app.report.cancelled ? t("xfer.cancelledTitle") : t("xfer.doneTitle")}</span>
+          <span class="tl1"><span class="dot" style:background={app.report.cancelled || hasProblem ? "var(--warn)" : "var(--c1)"}></span>{t("xfer.col.status")}</span>
+          <span class="big sm">{outcome}</span>
           <span class="tl3">{t("xfer.doneBody", { added: totals.added, lists: app.report.items.length })}</span>
         </div>
       {:else}
@@ -242,7 +247,7 @@
         </div>
         <div class="tile">
           <span class="tl1"><span class="dot" style:background="var(--c1)"></span>{t("liked.name")}</span>
-          <span class="big">{num(likedItem?.videoIds.length ?? 0)}</span>
+          <span class="big">{num(likedItem ? size(likedItem) : 0)}</span>
           <span class="tl3">{likedItem ? t("xfer.target.likes") : "—"}</span>
         </div>
         <div class="tile">
@@ -299,12 +304,12 @@
 
       <div class="tbody">
         {#if app.report}
-          {#each app.report.items as it (it.name)}
+          {#each app.report.items as it, i (i)}
             {const st = $derived(it.error ? "bad" : it.failed ? "warn" : "ok")}
             <div class="row">
               <span class={["ic", { liked: it.kind === "liked" }]}><Icon name={ICON[it.kind]} size={14} /></span>
               <span class="c-txt nm" title={it.name}>{it.name}</span>
-              <span class="c-txt c-tg sub">{target({ kind: it.kind, privacy: privacyByName.get(it.name) })}</span>
+              <span class="c-txt c-tg sub">{target({ kind: it.kind, privacy: plan.items[i]?.privacy })}</span>
               <span class="c-num">{num(it.added + it.failed)}</span>
               <span><span class="pill {st}" title={it.error ?? undefined}>{it.error ? t("xfer.st.error") : it.failed ? t("xfer.st.partial") : t("xfer.st.done")}</span></span>
               <span class="c-txt">
@@ -330,16 +335,16 @@
             </div>
           {/each}
         {:else}
-          {#each plan.items as it, i (it.sourceId ?? it.name)}
-            {const p = $derived(app.transferProgress[it.name])}
-            {const frac = $derived(p && p.total ? p.done / p.total : 0)}
-            {const fin = $derived(!!p && p.total > 0 && p.done >= p.total)}
+          {#each plan.items as it, i (i)}
+            {const p = $derived(app.transferProgress[i])}
+            {const fin = $derived(!!p && p.done >= p.total)}
+            {const frac = $derived(fin ? 1 : p ? p.done / p.total : 0)}
             {const sync = $derived(it.sourceId ? app.sync[it.sourceId] : undefined)}
-            <div class={["row", { cur: app.transferring && current?.it.name === it.name }]} in:fly={{ y: 6, duration: dur(220), delay: stagger(Math.min(i, 16)), easing: easeOut }}>
+            <div class={["row", { cur: app.transferring && current?.i === i }]} in:fly={{ y: 6, duration: dur(220), delay: stagger(Math.min(i, 16)), easing: easeOut }}>
               <span class={["ic", { liked: it.kind === "liked" }]}><Icon name={ICON[it.kind]} size={14} /></span>
               <span class="c-txt nm" title={it.name}>{it.name}</span>
               <span class="c-txt c-tg sub">{target(it)}</span>
-              <span class="c-num">{it.kind === "albums" ? t("albums.count", { n: it.albums?.length ?? 0 }) : num(it.videoIds.length)}</span>
+              <span class="c-num">{it.kind === "albums" ? t("albums.count", { n: size(it) }) : num(size(it))}</span>
               <span class="c-txt">
                 {#if app.transferring}
                   {#if fin}
@@ -362,7 +367,7 @@
               <span class="c-prog">
                 {#if app.transferring}
                   <span class="bar" role="progressbar" aria-label={it.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(frac * 100)}>
-                    <span class={["fill", { ok: fin, run: !fin && current?.it.name === it.name }]} style:width="{frac * 100}%"></span>
+                    <span class={["fill", { ok: fin, run: !fin && current?.i === i }]} style:width="{frac * 100}%"></span>
                   </span>
                   <span class="pc">{p ? `${num(p.done)}/${num(p.total)}` : ""}</span>
                 {:else if sync?.previouslyTransferred && it.sourceId}
@@ -394,11 +399,11 @@
         <div class="dwrap" in:fade={{ duration: dur(120) }}>
           {#if app.report}
             <header class="dh">
-              <span class={["seal", { warn: app.report.cancelled }]}>
-                <Icon name={app.report.cancelled ? "alert" : "check"} size={18} stroke={2.4} />
+              <span class={["seal", { warn: app.report.cancelled || hasProblem }]}>
+                <Icon name={app.report.cancelled || hasProblem ? "alert" : "check"} size={18} stroke={2.4} />
               </span>
               <div class="dt">
-                <h2>{app.report.cancelled ? t("xfer.cancelledTitle") : t("xfer.doneTitle")}</h2>
+                <h2>{outcome}</h2>
                 <p>
                   {t("xfer.doneBody", { added: totals.added, lists: app.report.items.length })}
                   {#if totals.failed}<button class="badlink" onclick={() => document.getElementById("missing")?.scrollIntoView({ behavior: "smooth", block: "start" })}>{t("xfer.failedCount", { n: totals.failed })}</button>{/if}
@@ -452,7 +457,7 @@
             <dl class="props">
               <dt>{t("xfer.p.current")}</dt>
               <dd class="cur">
-                {#key current?.it.name}
+                {#key current?.i}
                   <span class="curin" in:fly={{ y: 8, duration: dur(T.slow), easing: easeOut }}>{current ? current.it.name : "—"}</span>
                 {/key}
               </dd>
@@ -464,7 +469,8 @@
             <div class="recent" aria-label={t("xfer.recent")}>
               <span class="rh">{t("xfer.recent")}</span>
               <ul>
-                {#each recent as name (name)}
+                {#each recent as at (at)}
+                  {const name = $derived(plan.items[at]?.name ?? "")}
                   <li in:fly={{ y: -10, duration: dur(T.slow), easing: easeOut }}>
                     <Icon name="check" size={13} stroke={2.4} />
                     <span class="rn" title={name}>{name}</span>

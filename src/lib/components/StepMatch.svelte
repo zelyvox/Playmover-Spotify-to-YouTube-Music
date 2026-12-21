@@ -24,8 +24,11 @@
   let searchRes = $state<YtmSong[] | null>(null);
   let tbody: HTMLElement | undefined = $state();
 
-  async function start() {
-    const tracks = app.unmatchedTracks;
+  const start = () => run(app.unmatchedTracks);
+  /** Search again what a dropped connection or a rate limit cut off. */
+  const retryFailed = () => run(app.failedTracks);
+
+  async function run(tracks: Track[]) {
     // An update install closes the app; never start a job under it.
     if (!tracks.length || app.matching || updater.status === "downloading") return;
     const jobId = api.newJobId();
@@ -33,25 +36,30 @@
     app.matchTotal = tracks.length;
     app.matchDone = 0;
     const un = await api.onMatchProgress((p) => {
-      if (p.jobId !== jobId) return;
+      // A late event of a job the library was swapped under is not ours any more.
+      if (p.jobId !== jobId || app.matchJobId !== jobId) return;
       const src = tracks[p.index] ?? p.result.source;
       app.matchCache[trackKey(src)] = p.result;
       app.matchDone = p.done;
+      app.matchTotal = p.total;
     });
     try {
       const res = await api.matchTracks(jobId, tracks);
+      if (app.matchJobId !== jobId) return;
       res.forEach((r, i) => {
         const src = tracks[i] ?? r.source;
         app.matchCache[trackKey(src)] = r;
       });
-      app.matchDone = tracks.length;
+      app.matchDone = app.matchTotal;
+      const failed = res.filter((r) => r.searchFailed).length;
+      if (failed) app.toast("error", t("match.failedTitle", { n: failed }), t("match.failedBody"), 9000);
     } catch (e) {
       const kind = e && typeof e === "object" && "kind" in e ? String(e.kind) : "";
       if (kind === "cancelled") app.toast("info", t("match.cancelled"), t("match.cancelledBody"));
       else app.error(e, t("match.error"));
     } finally {
       un();
-      app.matchJobId = null;
+      if (app.matchJobId === jobId) app.matchJobId = null;
     }
   }
 
@@ -184,8 +192,16 @@
     // Reviewing walks on to the next row that needs it.
     if (next?.result) openRow(next.key, next.result);
   }
-  function reset(key: string) {
+  function reset(key: string, r: MatchResult) {
     delete app.decisions[key];
+    // The app remembers picks for later runs; take this one back there too.
+    api.restoreMatch(r).catch((e) => app.error(e, t("match.rememberError")));
+  }
+
+  /** Without repeats: the rows are keyed by video. */
+  function distinct(list: YtmSong[]): YtmSong[] {
+    const seen = new Set<string>();
+    return list.filter((s) => !seen.has(s.videoId) && !!seen.add(s.videoId));
   }
 
   /** Enter confirms the suggestion, 1-9 pick a candidate, S skips. */
@@ -222,7 +238,10 @@
     if (!searchQ.trim()) return;
     searching = true;
     try {
-      searchRes = await api.searchAlternatives(searchQ.trim());
+      const key = openKey;
+      const res = distinct(await api.searchAlternatives(searchQ.trim()));
+      // The user may have moved on to another song meanwhile.
+      if (openKey === key) searchRes = res;
     } catch (err) {
       app.toast("error", t("match.searchError"), errMessage(err));
     } finally {
@@ -278,7 +297,7 @@
       eff: row.eff,
       r,
       s: hasMatch ? s : null,
-      cands: [r.best, ...r.alternatives].filter((x): x is YtmSong => !!x),
+      cands: distinct([r.best, ...r.alternatives].filter((x): x is YtmSong => !!x)),
     };
   });
 </script>
@@ -339,6 +358,8 @@
           <button class="btn sm danger" onclick={cancel}><Icon name="stop" size={13} /> {t("common.cancel")}</button>
         {:else if counts.pending}
           <button class="btn sm" onclick={start} disabled={updater.status === "downloading"}><Icon name="refresh" size={13} /> {t("match.continue")}</button>
+        {:else if app.failedTracks.length}
+          <button class="btn sm" onclick={retryFailed} disabled={updater.status === "downloading"}><Icon name="refresh" size={13} /> {t("match.retryFailed")}</button>
         {/if}
       </div>
       <div
@@ -356,6 +377,8 @@
           {t("match.running", { done: app.matchDone, total: app.matchTotal })}
         {:else if counts.pending}
           {t("match.pending", { n: counts.pending })}
+        {:else if app.failedTracks.length}
+          {t("match.failedTitle", { n: app.failedTracks.length })}
         {:else}
           {t("match.doneSummary", { n: total })}
         {/if}
@@ -582,8 +605,8 @@
 
               <div class="dfoot">
                 {#if cur.key in app.decisions}
-                  {const k = $derived(cur.key)}
-                  <button class="btn sm ghost" onclick={() => reset(k)}><Icon name="refresh" size={14} /> {t("match.resetChoice")}</button>
+                  {const c = $derived(cur)}
+                  <button class="btn sm ghost" onclick={() => reset(c.key, c.r)}><Icon name="refresh" size={14} /> {t("match.resetChoice")}</button>
                 {/if}
                 <div class="spacer"></div>
                 {#if cur.eff !== "skipped"}

@@ -8,7 +8,7 @@
   // move (Web Animations). Reduced motion: no cards, counters only.
   import { untrack } from "svelte";
   import { fly, fade } from "svelte/transition";
-  import { app } from "$lib/state.svelte";
+  import { app, sentKeys } from "$lib/state.svelte";
   import { fx } from "$lib/fx.svelte";
   import { motion, dur, T, easeOut } from "$lib/motion.svelte";
   import { t, num } from "$lib/i18n/index.svelte";
@@ -87,8 +87,9 @@
       if (a) return { title: a.title, artist: a.artists.join(", "), plain: false };
     } else {
       // "Only new" runs move the tail of the list (new songs are appended).
-      const off = Math.max(0, it.trackKeys.length - total);
-      const k = it.trackKeys[off + i];
+      const keys = sentKeys(it);
+      const off = Math.max(0, keys.length - total);
+      const k = keys[off + i];
       const tr = k ? byKey.get(k) : undefined;
       if (tr) return { title: tr.title, artist: tr.artists.join(", "), plain: false };
     }
@@ -110,38 +111,38 @@
   }
 
   // --- following progress ---------------------------------------------------
-  const seen = new Map<string, number>();
-  const finished = new Set<string>();
+  // By position in the plan: two playlists may share a name.
+  const seen = new Map<number, number>();
+  const finished = new Set<number>();
   let primed = false;
   let queue: Omit<Card, "id" | "arc" | "dy">[] = [];
   let seq = 0;
 
   $effect(() => {
     // Track every item's progress.
-    const snap = items.map((it) => {
-      const p = app.transferProgress[it.name];
-      return { it, done: p?.done ?? 0, total: p?.total ?? 0, has: !!p };
+    const snap = items.map((it, i) => {
+      const p = app.transferProgress[i];
+      return { it, i, done: p?.done ?? 0, total: p?.total ?? 0, has: !!p };
     });
     untrack(() => follow(snap));
   });
 
-  function follow(snap: { it: PlanItem; done: number; total: number; has: boolean }[]) {
+  function follow(snap: { it: PlanItem; i: number; done: number; total: number; has: boolean }[]) {
     const ranges: { it: PlanItem; from: number; to: number; total: number }[] = [];
     let bursts = 0;
     for (const s of snap) {
-      const name = s.it.name;
-      const prev = seen.get(name) ?? 0;
+      const prev = seen.get(s.i) ?? 0;
       if (s.done < prev) {
-        seen.set(name, s.done);
-        finished.delete(name);
+        seen.set(s.i, s.done);
+        finished.delete(s.i);
         continue;
       }
       if (s.done > prev) {
         ranges.push({ it: s.it, from: prev, to: s.done, total: s.total });
-        seen.set(name, s.done);
+        seen.set(s.i, s.done);
       }
-      if (s.has && s.total > 0 && s.done >= s.total && !finished.has(name)) {
-        finished.add(name);
+      if (s.has && s.total > 0 && s.done >= s.total && !finished.has(s.i)) {
+        finished.add(s.i);
         bursts++;
       }
     }

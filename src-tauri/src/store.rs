@@ -27,6 +27,17 @@ pub struct PlaylistSync {
     pub transferred: BTreeSet<String>,
 }
 
+/// What went to one YouTube Music account.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AccountSync {
+    #[serde(default)]
+    pub playlists: BTreeMap<String, PlaylistSync>,
+    #[serde(default)]
+    pub liked: BTreeSet<String>,
+    #[serde(default)]
+    pub albums: BTreeSet<String>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SyncData {
     #[serde(default)]
@@ -41,6 +52,13 @@ pub struct SyncData {
     /// Album keys already saved to the YT Music library.
     #[serde(default)]
     pub albums: BTreeSet<String>,
+    /// The account `playlists`, `liked` and `albums` belong to; None in files
+    /// from before accounts were told apart (the next account takes them).
+    #[serde(default)]
+    pub account: Option<String>,
+    /// The same records of the other accounts used on this computer.
+    #[serde(default)]
+    pub other_accounts: BTreeMap<String, AccountSync>,
 }
 
 pub struct Store {
@@ -113,6 +131,26 @@ impl Store {
         }
         std::fs::rename(&tmp, &self.path)?;
         Ok(())
+    }
+
+    /// Switch the transfer records to `account`; matches are shared. True when
+    /// something changed. Without this a second account would get "only new"
+    /// songs of the first one, into a playlist it does not own.
+    pub fn use_account(&mut self, account: &str) -> bool {
+        let d = &mut self.data;
+        if d.account.as_deref() == Some(account) {
+            return false;
+        }
+        if let Some(old) = d.account.replace(account.to_string()) {
+            let next = d.other_accounts.remove(account).unwrap_or_default();
+            let prev = AccountSync {
+                playlists: std::mem::replace(&mut d.playlists, next.playlists),
+                liked: std::mem::replace(&mut d.liked, next.liked),
+                albums: std::mem::replace(&mut d.albums, next.albums),
+            };
+            d.other_accounts.insert(old, prev);
+        }
+        true
     }
 
     pub fn sync_info(&self, p: &Playlist) -> SyncInfo {
@@ -193,6 +231,28 @@ mod tests {
             isrc: None,
             uri: None,
         }
+    }
+
+    #[test]
+    fn accounts_keep_their_own_records() {
+        let path = std::env::temp_dir().join(format!("nakil-acc-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let mut s = Store::open(&path);
+        // Records from before accounts were told apart go to the first account.
+        s.data.liked.insert("k1".into());
+        assert!(s.use_account("@a"));
+        assert!(!s.use_account("@a"));
+        assert!(s.data.liked.contains("k1"));
+        assert!(s.use_account("@b"));
+        assert!(s.data.liked.is_empty() && s.data.playlists.is_empty());
+        s.data.albums.insert("alb".into());
+        s.save().unwrap();
+        let mut s = Store::open(&path);
+        assert!(s.use_account("@a"));
+        assert!(s.data.liked.contains("k1") && s.data.albums.is_empty());
+        assert!(s.use_account("@b"));
+        assert!(s.data.albums.contains("alb"));
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

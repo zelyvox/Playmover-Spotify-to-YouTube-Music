@@ -355,6 +355,8 @@
               <div class="msep" role="presentation"></div>
               <div class="mnote demo" title={t("side.demoHint")}>{t("side.demo")}</div>
             {/if}
+            <div class="msep" role="presentation"></div>
+            <div class="mnote">{t("shell.notAffiliated")}</div>
           </div>
         {/if}
       </div>

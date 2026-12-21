@@ -326,6 +326,7 @@ export const en: Record<keyof typeof tr, string> = {
   "leave.match.body": "If you go back, matching stops here; you can start it again later.",
   "leave.match.stop": "Stop and go back",
   "leave.stay": "Keep going",
+  "shell.notAffiliated": "Playmover is an independent project, not affiliated with or endorsed by Spotify, YouTube or Google.",
   "shell.matching": "Matching…",
   "shell.transferring": "Transferring…",
   "eta.calc": "Working out the time left…",

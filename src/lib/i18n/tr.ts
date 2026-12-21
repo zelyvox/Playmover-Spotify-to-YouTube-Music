@@ -324,6 +324,7 @@ export const tr = {
   "leave.match.body": "Geri dönersen eşleştirme burada durur; kaldığın yerden sonra yeniden başlatabilirsin.",
   "leave.match.stop": "Eşleştirmeyi durdur ve dön",
   "leave.stay": "Devam et",
+  "shell.notAffiliated": "Playmover bağımsız bir projedir; Spotify, YouTube ya da Google ile bağlantılı değildir ve onlar tarafından onaylanmamıştır.",
   "shell.matching": "Eşleştiriliyor…",
   "shell.transferring": "Aktarılıyor…",
   "eta.calc": "Kalan süre hesaplanıyor…",

@@ -34,7 +34,7 @@ works. Playmover's own requests only read, one at a time with pauses. Your passw
 typed on Spotify's own page and never reaches Playmover; the player's token
 stays in memory, and the sign-in window's browser data (Spotify's cookies)
 is deleted when you sign out and whenever Playmover starts or closes. Playmover is
-not affiliated with or endorsed by Spotify.
+not affiliated with or endorsed by Spotify, YouTube or Google; their names are used only to say what Playmover works with, and no logos of theirs are used.
 
 ## Development
 

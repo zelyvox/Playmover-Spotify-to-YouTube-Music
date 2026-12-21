@@ -81,13 +81,14 @@
     <p class="tag">{t("src.hero.tagline")}</p>
   </div>
 
-  <!-- YouTube Music: the play badge answers each arrival -->
+  <!-- YouTube Music side: a red note disc (deliberately not YouTube's play
+       logo: no brand marks, only colours and names) answers each arrival. -->
   <div class="dock yt" aria-hidden="true">
     <div class="art">
       <span class="badge">
         <span class="ring"></span>
         <span class="face">
-          <svg width="18" height="18" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5Z" fill="currentColor" /></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24"><path d="M9 18V6l11-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm11-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </span>
       </span>
     </div>
@@ -238,21 +239,21 @@
     width: 60%;
   }
 
-  /* The YouTube Music play badge, with a ring on every arrival. */
+  /* The YouTube Music side's note disc, with a ring on every arrival. */
   .badge {
     position: absolute;
     left: 50%;
     top: 50%;
-    width: 54px;
-    height: 38px;
-    margin: -19px 0 0 -27px;
+    width: 46px;
+    height: 46px;
+    margin: -23px 0 0 -23px;
   }
   .face {
     position: absolute;
     inset: 0;
     display: grid;
     place-items: center;
-    border-radius: 11px;
+    border-radius: 50%;
     background: var(--yt);
     color: #fff;
     box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--yt) 70%, transparent);
@@ -263,7 +264,7 @@
     position: absolute;
     inset: -1px;
     border: 2px solid var(--yt);
-    border-radius: 12px;
+    border-radius: 50%;
     opacity: 0;
     animation: jh-ring var(--step) var(--ease) infinite;
     animation-delay: var(--arrive);

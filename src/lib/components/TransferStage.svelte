@@ -335,7 +335,7 @@
       <div class="face" bind:this={faceEl}>
         <div class="dl">
           <span class="badge">
-            <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5Z" fill="currentColor" /></svg>
+            <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm11-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
           </span>
           <span class="dn">YouTube Music</span>
           {#if settled}
@@ -451,7 +451,6 @@
     color: var(--sp);
   }
   .yt .badge {
-    border-radius: var(--r-sm);
     background: var(--yt);
     color: #fff;
   }

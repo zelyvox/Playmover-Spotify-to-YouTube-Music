@@ -2192,7 +2192,7 @@ dependencies = [
 name = "nakil"
 version = "0.4.1"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "csv",
  "futures",

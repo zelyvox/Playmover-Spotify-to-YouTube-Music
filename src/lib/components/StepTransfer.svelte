@@ -6,22 +6,24 @@
   import { untrack } from "svelte";
   import { dur, stagger, easeOut, T, motion } from "$lib/motion.svelte";
   import { Eta, etaText } from "$lib/eta.svelte";
-  import { app, sentKeys } from "$lib/state.svelte";
+  import { app, errMessage, sentKeys, type SameName } from "$lib/state.svelte";
   import * as api from "$lib/api";
   import { updater } from "$lib/updater.svelte";
   import { t, num, i18n, type Key } from "$lib/i18n/index.svelte";
-  import type { MissingRow, PlanItem, Privacy } from "$lib/types";
+  import type { MissingRow, PlanItem, Privacy, TransferPlan } from "$lib/types";
   import Icon from "./Icon.svelte";
   import Num from "./Num.svelte";
+  import SameNameDialog from "./SameNameDialog.svelte";
   import TransferStage from "./TransferStage.svelte";
 
-  const plan = $derived(app.buildPlan());
+  const plan = $derived(app.runPlan && (app.transferring || app.report) ? app.runPlan : app.buildPlan());
   const totalSongs = $derived(plan.items.reduce((n, i) => n + sentKeys(i).length, 0));
   const missing: MissingRow[] = $derived(app.report ? app.missingRows() : []);
 
   const ICON = { liked: "heart", playlist: "list", albums: "disc" } as const;
   const MSG: Record<string, Key> = {
     creating: "xfer.msg.creating",
+    checking: "xfer.msg.checking",
     adding: "xfer.msg.adding",
     liking: "xfer.msg.liking",
     saving: "xfer.msg.saving",
@@ -42,16 +44,52 @@
     settleTimer = null;
     stageFinal = null;
   }
+  let gone = false;
   $effect(() => () => {
+    gone = true;
     if (settleTimer) clearTimeout(settleTimer);
   });
   const showStage = $derived(app.transferring || stageFinal !== null);
 
+  /** The question before a transfer: same-named lists, or a check that failed. */
+  let ask = $state<{ plan: TransferPlan; rows: SameName[]; error: string } | null>(null);
+
   async function start() {
     const p = app.buildPlan();
+    if (!p.items.length || app.transferring || app.preparing) return;
+    if (!app.makesPlaylists(p)) return run(p);
+    app.preparing = true;
+    try {
+      const rows = app.sameNames(p, await api.ytmOwnPlaylists());
+      if (gone) return;
+      if (rows.length) ask = { plan: p, rows, error: "" };
+      else void run(p);
+    } catch (e) {
+      // Never go on silently: this check is what keeps lists from doubling.
+      if (!gone) ask = { plan: p, rows: [], error: errMessage(e) };
+    } finally {
+      app.preparing = false;
+    }
+  }
+
+  function answer(rows: SameName[]) {
+    if (!ask) return;
+    const by = new Map(rows.map((r) => [r.index, r]));
+    const items = ask.plan.items.flatMap((it, i) => {
+      const r = by.get(i);
+      if (!r || r.choice === "new") return [it];
+      return r.choice === "add" ? [{ ...it, targetId: r.existing.id }] : [];
+    });
+    ask = null;
+    if (items.length) void run({ items });
+    else app.toast("info", t("same.nothing"));
+  }
+
+  async function run(p: TransferPlan) {
     // An update install closes the app; never start a job under it.
     if (!p.items.length || app.transferring || updater.status === "downloading") return;
     const jobId = api.newJobId();
+    app.runPlan = p;
     app.transferJobId = jobId;
     app.transferProgress = {};
     app.report = null;
@@ -206,6 +244,10 @@
     return it.privacy ? t(PRIV[it.privacy]) : "YouTube Music";
   }
 </script>
+
+{#if ask}
+  <SameNameDialog rows={ask.rows} error={ask.error} ongo={answer} oncancel={() => (ask = null)} />
+{/if}
 
 <div class="xf">
   <!-- Tiles: the plan before and during the run, the outcome after -->

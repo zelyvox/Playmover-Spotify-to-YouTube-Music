@@ -419,6 +419,17 @@ async fn sync_status(
         .collect())
 }
 
+/// The user's own YouTube Music playlists, to ask before making a second one
+/// with the same name.
+#[tauri::command]
+async fn ytm_own_playlists(
+    app: AppHandle,
+    st: State<'_, AppState>,
+) -> AppResult<Vec<OwnPlaylist>> {
+    let (client, _) = ytm_client(&app, &st).await?;
+    client.own_playlists().await
+}
+
 #[tauri::command]
 async fn run_transfer(
     app: AppHandle,
@@ -521,6 +532,7 @@ pub fn run() {
             choose_match,
             restore_match,
             sync_status,
+            ytm_own_playlists,
             run_transfer,
             cancel_job,
             save_report_csv,

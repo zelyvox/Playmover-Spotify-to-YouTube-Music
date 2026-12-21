@@ -157,9 +157,23 @@ pub struct PlanItem {
     /// Smart sync: append only tracks not transferred before, into the earlier YT playlist.
     #[serde(default)]
     pub only_new: bool,
+    /// An existing playlist of the user to add to instead of creating one;
+    /// songs already in it are not added again.
+    #[serde(default)]
+    pub target_id: Option<String>,
     /// `PlanKind::Albums` only: the albums to save.
     #[serde(default)]
     pub albums: Vec<Album>,
+}
+
+/// A playlist the signed-in user owns on YouTube Music.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnPlaylist {
+    pub id: String,
+    pub name: String,
+    /// Number of songs, when the page says.
+    pub tracks: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

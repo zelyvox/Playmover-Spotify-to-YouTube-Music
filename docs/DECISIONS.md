@@ -18,7 +18,9 @@ the operator's say-so; add a dated line when something changes.
    - Listening report from the data export's streaming history, with
      "transfer my top 100".
    - Smart sync: remembers matches and transfers; re-runs add only new
-     tracks and never search the same track twice.
+     tracks and never search the same track twice. When a list is not in
+     that memory but the account has a playlist with its name, the app asks
+     first: add to it, create a new one or skip (2026-12-22).
    - Missing report: not-found/skipped tracks with YT Music search links,
      savable as HTML/CSV.
    - Later: duplicate cleaner.

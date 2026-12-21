@@ -19,6 +19,52 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.4.0",
+    date: "2026-12-21",
+    notes: [
+      {
+        kind: "feature",
+        tr: "Playmover'ın kendi dünyası: arka planda notalar ve plaklar Spotify yeşilinden YouTube kırmızısına akıyor; kitaplık yüklenince, bir şarkıyı onaylayınca ve aktarım bitince patlıyorlar.",
+        en: "Playmover's own world: notes and vinyl drift from Spotify green to YouTube red behind the app, and burst when a library loads, a song is confirmed and a transfer finishes.",
+      },
+      {
+        kind: "feature",
+        tr: "Aktarım sahnesi: şarkılar gerçek adlarıyla Spotify'dan YouTube Music'e uçuyor, sayaçlar canlı artıyor.",
+        en: "The transfer stage: songs fly from Spotify to YouTube Music with their real names while the counters climb.",
+      },
+      {
+        kind: "feature",
+        tr: "Kaynak ekranı yeniden çizildi: üstte yolculuk sahnesi, kaynaklar kendi animasyonlu çizimleriyle, notlar açılır çiplerde.",
+        en: "A redrawn source step: a journey scene on top, each way with its own animated drawing, notes in chips that open.",
+      },
+      {
+        kind: "feature",
+        tr: "Dönen plak yükleme işareti, iş sürerken ekolayzer ve canlanan logo; eşleştirmede güven artık ekolayzer çubuğu.",
+        en: "A spinning vinyl while loading, an equalizer and a lively logo while working; match confidence is an equalizer meter.",
+      },
+      {
+        kind: "feature",
+        tr: "Eşleştirmeyi elle onayla: \"Bu eşleşme doğru\", numaralı adaylar, tablodan tek tıkla onay ve Enter / 1–9 / S tuşları.",
+        en: "Review matches by hand: \"This match is right\", numbered candidates, one-click confirm in the table, and the Enter / 1–9 / S keys.",
+      },
+      {
+        kind: "feature",
+        tr: "Klip sürümleri artık daha iyi eşleşiyor: girişi ya da sonu olan uzun videolar daha az puan kaybediyor.",
+        en: "Music videos match better: longer uploads with an intro or outro lose less credit.",
+      },
+      {
+        kind: "feature",
+        tr: "Eşleştirme ve aktarımda kalan tahmini süre; iş sürerken geri dönmek önce sorar.",
+        en: "Time left while matching and transferring; leaving a running job asks first.",
+      },
+      {
+        kind: "feature",
+        tr: "Koyu tema varsayılan; açık tema ayarlarda.",
+        en: "Dark is the default theme; light is in settings.",
+      },
+    ],
+  },
+  {
     version: "0.3.0",
     date: "2026-12-21",
     notes: [

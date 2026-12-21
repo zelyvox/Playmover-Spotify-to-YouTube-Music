@@ -36,7 +36,7 @@ export const tr = {
   "step.transfer.hint": "Listeleri oluştur",
 
   "head.source": "Spotify kitaplığını getir",
-  "head.source.sub": "Beğendiğin şarkıları ve çalma listelerini üç yoldan biriyle içeri al.",
+  "head.source.sub": "Beğendiğin şarkıları ve çalma listelerini dört yoldan biriyle içeri al.",
   "head.target": "YouTube Music hesabını bağla",
   "head.target.sub": "Hesabına giriş yap; Nakil listeleri bu hesapta oluşturacak.",
   "head.select": "Neleri taşıyalım?",

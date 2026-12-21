@@ -38,7 +38,7 @@ export const en: Record<keyof typeof tr, string> = {
   "step.transfer.hint": "Create playlists",
 
   "head.source": "Bring in your Spotify library",
-  "head.source.sub": "Load your liked songs and playlists in one of three ways.",
+  "head.source.sub": "Load your liked songs and playlists in one of four ways.",
   "head.target": "Connect YouTube Music",
   "head.target.sub": "Sign in to your account; Nakil will create the playlists there.",
   "head.select": "What should we move?",

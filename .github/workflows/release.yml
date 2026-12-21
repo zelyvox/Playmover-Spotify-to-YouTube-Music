@@ -7,7 +7,10 @@
 #
 # Two jobs on purpose: `build` runs every third-party build script and has
 # NO signing secrets; `sign` never checks out or installs project code and
-# is the only job that sees the key. Actions are pinned to commit SHAs.
+# is the only job that sees the key. It fetches only `.github/signer`, the
+# signing tool's package-lock.json, so npm checks the tool's integrity
+# hashes before the key is in the environment. Actions are pinned to commit
+# SHAs.
 #
 # Secrets (repo settings → Secrets and variables → Actions):
 #   TAURI_SIGNING_PRIVATE_KEY           contents of the minisign private key
@@ -94,9 +97,20 @@ jobs:
           name: installer
           path: dist
 
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          path: signer-src
+          sparse-checkout: .github/signer
+          sparse-checkout-cone-mode: false
+
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
+
+      - name: Install the signing tool (lock file, integrity checked)
+        working-directory: signer-src/.github/signer
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Sign for the updater
         env:
@@ -104,7 +118,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           exe=$(ls dist/*-setup.exe)
-          npx --yes @tauri-apps/cli@2.13.1 signer sign --app-version "$VERSION" "$exe"
+          signer-src/.github/signer/node_modules/.bin/tauri signer sign --app-version "$VERSION" "$exe"
           test -s "$exe.sig"
 
       - name: Write latest.json

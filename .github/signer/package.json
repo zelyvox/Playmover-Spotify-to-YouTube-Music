@@ -1,0 +1,8 @@
+{
+  "name": "playmover-release-signer",
+  "private": true,
+  "description": "Pinned updater signing tool for the release workflow's sign job; package-lock.json holds its integrity hashes.",
+  "dependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  }
+}

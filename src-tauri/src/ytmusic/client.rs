@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::auth::{BrowserAuth, anonymous_headers, request_headers};
 use crate::error::{AppError, AppResult};
-use crate::model::{Privacy, YtmAccount, YtmAlbum, YtmSong};
+use crate::model::{OwnPlaylist, Privacy, YtmAccount, YtmAlbum, YtmSong};
 
 const BASE: &str = "https://music.youtube.com/youtubei/v1/";
 /// Songs filter, no scope, spelling correction on.
@@ -19,6 +19,8 @@ const ALBUMS_PARAMS: &str = "EgWKAQIYAWoMEA4QChADEAQQCRAF";
 /// limit; small batches keep a failure cheap to retry.
 pub const ADD_BATCH: usize = 50;
 const MAX_TRIES: u32 = 5;
+/// Hard stop for one paged listing.
+const MAX_PAGES: usize = 300;
 /// Largest response body any request may read (16 MiB).
 pub(crate) const MAX_BODY: usize = 16 * 1024 * 1024;
 
@@ -247,7 +249,66 @@ impl YtmClient {
         }
     }
 
-    /// Add one batch (≤ ADD_BATCH). Duplicates already in the playlist are skipped by the server.
+    /// Playlists the user owns (saved ones of other people are left out).
+    pub async fn own_playlists(&self) -> AppResult<Vec<OwnPlaylist>> {
+        let mut page = self
+            .post("browse", json!({ "browseId": "FEmusic_liked_playlists" }), true, Retry::Safe)
+            .await?;
+        let mut out = Vec::new();
+        for _ in 0..MAX_PAGES {
+            let grid = find_key(&page, "gridRenderer")
+                .or_else(|| find_key(&page, "gridContinuation"))
+                .ok_or_else(|| AppError::Parse("unexpected playlist list from YouTube Music".into()))?;
+            let items = grid.get("items").and_then(Value::as_array);
+            out.extend(items.into_iter().flatten().filter_map(parse_own_playlist));
+            let Some(token) = next_token(grid, items) else {
+                return Ok(out);
+            };
+            page = self
+                .post("browse", json!({ "continuation": token }), true, Retry::Safe)
+                .await?;
+        }
+        Err(AppError::Parse("the playlist list is too long".into()))
+    }
+
+    /// Every song in a playlist, as listed there (duration and album left out).
+    pub async fn playlist_songs(&self, playlist_id: &str) -> AppResult<Vec<YtmSong>> {
+        let id = playlist_id.strip_prefix("VL").unwrap_or(playlist_id);
+        let first = self
+            .post("browse", json!({ "browseId": format!("VL{id}") }), true, Retry::Safe)
+            .await?;
+        // A deleted playlist answers 200 without a header.
+        if find_key(&first, "musicResponsiveHeaderRenderer").is_none() {
+            return Err(AppError::Rejected("the playlist was not found on YouTube Music".into()));
+        }
+        let mut out = Vec::new();
+        // No shelf: an empty playlist.
+        let Some(shelf) = find_key(&first, "musicPlaylistShelfRenderer") else {
+            return Ok(out);
+        };
+        let items = shelf.get("contents").and_then(Value::as_array);
+        out.extend(items.into_iter().flatten().filter_map(parse_listed_song));
+        let mut token = next_token(shelf, items);
+        for _ in 0..MAX_PAGES {
+            let Some(t) = token else { return Ok(out) };
+            let page = self
+                .post("browse", json!({ "continuation": t }), true, Retry::Safe)
+                .await?;
+            let cont = find_key(&page, "musicPlaylistShelfContinuation");
+            let items = cont
+                .and_then(|c| c.get("contents"))
+                .or_else(|| find_key(&page, "continuationItems"))
+                .and_then(Value::as_array)
+                .ok_or_else(|| AppError::Parse("unexpected playlist page from YouTube Music".into()))?;
+            out.extend(items.iter().filter_map(parse_listed_song));
+            token = next_token(cont.unwrap_or(&Value::Null), Some(items));
+        }
+        Err(AppError::Parse("the playlist is too long".into()))
+    }
+
+    /// Add one batch (≤ ADD_BATCH). `DEDUPE_OPTION_SKIP` skips the server's
+    /// duplicate check, so a song already in the playlist is added again:
+    /// callers send only what is not there yet.
     pub async fn add_batch(&self, playlist_id: &str, video_ids: &[String]) -> AppResult<()> {
         let pid = playlist_id.strip_prefix("VL").unwrap_or(playlist_id);
         let actions: Vec<Value> = video_ids
@@ -313,6 +374,83 @@ impl YtmClient {
 fn is_gated(v: &Value) -> bool {
     v.pointer("/actions/0/showEngagementPanelEndpoint")
         .is_some()
+}
+
+/// The first value under `key`, anywhere in the reply.
+fn find_key<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
+    match v {
+        Value::Object(o) => o
+            .get(key)
+            .or_else(|| o.values().find_map(|c| find_key(c, key))),
+        Value::Array(a) => a.iter().find_map(|c| find_key(c, key)),
+        _ => None,
+    }
+}
+
+/// Where the next page of a listing starts: on the list itself, or in a
+/// marker after its last item.
+fn next_token(list: &Value, items: Option<&Vec<Value>>) -> Option<String> {
+    list.pointer("/continuations/0/nextContinuationData/continuation")
+        .or_else(|| {
+            let marker = items?.last()?.get("continuationItemRenderer")?;
+            find_key(marker, "token")
+        })
+        .and_then(Value::as_str)
+        .map(String::from)
+}
+
+/// One tile of the library's playlists; only the user's own can be deleted.
+fn parse_own_playlist(item: &Value) -> Option<OwnPlaylist> {
+    let r = item.get("musicTwoRowItemRenderer")?;
+    find_key(r, "deletePlaylistEndpoint")?;
+    let id = r
+        .pointer("/navigationEndpoint/browseEndpoint/browseId")
+        .and_then(Value::as_str)?
+        .strip_prefix("VL")?;
+    let name: String = text_runs(r.get("title")?)
+        .iter()
+        .filter_map(|x| x.get("text").and_then(Value::as_str))
+        .collect();
+    // "Owner • 12 tracks": the count is in the last run.
+    let tracks = r
+        .get("subtitle")
+        .map(text_runs)
+        .filter(|runs| runs.len() > 1)
+        .and_then(|runs| runs.last()?.get("text")?.as_str())
+        .and_then(|s| {
+            let n = s.split_whitespace().next()?.replace([',', '.'], "");
+            n.parse().ok()
+        });
+    Some(OwnPlaylist {
+        id: id.to_string(),
+        name,
+        tracks,
+    })
+}
+
+/// One row of a playlist page (greyed-out ones included: they are in it).
+fn parse_listed_song(item: &Value) -> Option<YtmSong> {
+    let r = item.get("musicResponsiveListItemRenderer")?;
+    let video_id = r
+        .pointer("/playlistItemData/videoId")
+        .and_then(Value::as_str)?;
+    let col = |i: usize| -> String {
+        r.pointer(&format!(
+            "/flexColumns/{i}/musicResponsiveListItemFlexColumnRenderer/text"
+        ))
+        .map(text_runs)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|x| x.get("text").and_then(Value::as_str))
+        .collect()
+    };
+    Some(YtmSong {
+        video_id: video_id.to_string(),
+        title: col(0),
+        artists: vec![col(1)],
+        album: None,
+        duration_ms: None,
+    })
 }
 
 fn text_runs(v: &Value) -> Vec<&Value> {
@@ -545,6 +683,51 @@ pub fn parse_song(r: &Value) -> Option<YtmSong> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn own_playlists_only() {
+        let tile = |id: &str, own: bool| {
+            json!({ "musicTwoRowItemRenderer": {
+                "title": { "runs": [ run("Yol") ] },
+                "subtitle": { "runs": [ run("Ben"), run(" • "), run("1,234 tracks") ] },
+                "navigationEndpoint": { "browseEndpoint": { "browseId": id } },
+                "menu": if own { json!([{ "deletePlaylistEndpoint": {} }]) } else { json!([]) },
+            } })
+        };
+        let p = parse_own_playlist(&tile("VLPL1", true)).unwrap();
+        assert_eq!((p.id.as_str(), p.name.as_str(), p.tracks), ("PL1", "Yol", Some(1234)));
+        assert_eq!(parse_own_playlist(&tile("VLPL1", false)), None);
+    }
+
+    #[test]
+    fn listed_songs_and_next_page() {
+        let mut row = item("ignored", "Şarkı", vec![run("A"), run(" & "), run("B")]);
+        row["musicResponsiveListItemRenderer"]["playlistItemData"] = json!({ "videoId": "v1" });
+        let s = parse_listed_song(&row).unwrap();
+        assert_eq!((s.video_id.as_str(), s.title.as_str()), ("v1", "Şarkı"));
+        assert_eq!(s.artists, ["A & B"]);
+
+        let marker = json!({ "continuationItemRenderer": { "continuationEndpoint": {
+            "continuationCommand": { "token": "T2" } } } });
+        assert_eq!(next_token(&Value::Null, Some(&vec![row.clone(), marker])).as_deref(), Some("T2"));
+        assert_eq!(next_token(&Value::Null, Some(&vec![row])), None);
+        let old = json!({ "continuations": [{ "nextContinuationData": { "continuation": "T1" } }] });
+        assert_eq!(next_token(&old, None).as_deref(), Some("T1"));
+    }
+
+    /// Reads the signed-in account's own playlists; prints counts only.
+    #[tokio::test]
+    #[ignore]
+    async fn account_own_playlists() {
+        let raw = crate::secrets::get_large("ytm.auth").unwrap().expect("not signed in");
+        let c = YtmClient::new(reqwest::Client::new(), Some(serde_json::from_str(&raw).unwrap()));
+        let all = c.own_playlists().await.unwrap();
+        println!("{} playlists, {} with a count", all.len(), all.iter().filter(|p| p.tracks.is_some()).count());
+        let big = all.iter().max_by_key(|p| p.tracks).unwrap();
+        let songs = c.playlist_songs(&big.id).await.unwrap();
+        println!("largest: says {:?}, read {}", big.tracks, songs.len());
+        assert_eq!(big.tracks, Some(songs.len() as u32));
+    }
 
     #[test]
     fn client_errors_are_rejections() {

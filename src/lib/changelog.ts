@@ -20,8 +20,13 @@ export interface Release {
 export const CHANGELOG: Release[] = [
   {
     version: "0.4.2",
-    date: "2026-12-21",
+    date: "2026-12-22",
     notes: [
+      {
+        kind: "feature",
+        tr: "YouTube Music hesabında aynı adlı bir liste varsa Playmover artık ikincisini oluşturmadan önce soruyor: var olana ekle, yeni oluştur ya da atla.",
+        en: "If your YouTube Music account already has a playlist with the same name, Playmover now asks before making a second one: add to it, create a new one or skip.",
+      },
       {
         kind: "fix",
         tr: "Bağlantı kopunca ya da YouTube Music istekleri sınırlayınca aranamayan şarkılar artık \"bulunamadı\" diye kalmıyor; \"Yeniden ara\" ile tekrar denenebiliyor.",

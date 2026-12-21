@@ -7,6 +7,7 @@ import type {
   ListeningReport,
   MatchResult,
   MissingRow,
+  OwnPlaylist,
   Playlist,
   PlanItem,
   Privacy,
@@ -61,6 +62,15 @@ export function sentKeys(it: PlanItem): string[] {
   });
 }
 
+/** A list about to be created while the user has one with that name. */
+export interface SameName {
+  /** Position in the plan. */
+  index: number;
+  item: PlanItem;
+  existing: OwnPlaylist;
+  choice: "add" | "new" | "skip";
+}
+
 /** What the user decided for one track: a specific song, or skip (null). */
 export type Decision = YtmSong | null;
 
@@ -104,6 +114,10 @@ class AppState {
   transferProgress = $state<Record<number, { done: number; total: number; message: string }>>({});
   /** The selection `report` is about. */
   #reportFor = "";
+  /** The plan of the running or finished transfer (the user may have skipped lists). */
+  runPlan = $state.raw<TransferPlan | null>(null);
+  /** Looking for same-named playlists before a transfer. */
+  preparing = $state(false);
   /** Set by the transfer step while its plan can start; the footer's primary
    * action calls it so every step keeps its main action in the same place. */
   startTransfer = $state<(() => void) | null>(null);
@@ -399,6 +413,35 @@ class AppState {
       });
     }
     return { items: out };
+  }
+
+  /** Whether an item of the plan would make a new playlist nobody asked about.
+   * Turning "only add new" off is asking for a new one. */
+  #makesPlaylist(it: PlanItem): boolean {
+    return it.kind === "playlist" && !it.onlyNew && !(it.sourceId && this.sync[it.sourceId]?.previouslyTransferred);
+  }
+  makesPlaylists(plan: TransferPlan): boolean {
+    return plan.items.some((it) => this.#makesPlaylist(it));
+  }
+
+  /** Lists of the plan that would become a second playlist with the same name. */
+  sameNames(plan: TransferPlan, own: OwnPlaylist[]): SameName[] {
+    const norm = (s: string) => s.normalize("NFC").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().toLocaleLowerCase("tr");
+    // Playlists that belong to another list of this library are taken.
+    const linked = new Set(Object.values(this.sync).map((s) => s.ytPlaylistId));
+    const free = own.filter((o) => !linked.has(o.id));
+    const out: SameName[] = [];
+    plan.items.forEach((item, index) => {
+      if (!this.#makesPlaylist(item)) return;
+      const n = sentKeys(item).length;
+      const off = (o: OwnPlaylist) => Math.abs((o.tracks ?? 0) - n);
+      const same = free.filter((o) => norm(o.name) === norm(item.name)).sort((a, b) => off(a) - off(b));
+      if (!same.length) return;
+      // One playlist takes one list, also when two lists share the name.
+      free.splice(free.indexOf(same[0]), 1);
+      out.push({ index, item, existing: same[0], choice: "add" });
+    });
+    return out;
   }
 
   /** Selected tracks that will not be transferred, with the lists they came from. */

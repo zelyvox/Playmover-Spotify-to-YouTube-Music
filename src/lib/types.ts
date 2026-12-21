@@ -94,8 +94,17 @@ export interface PlanItem {
   sourceId?: string | null;
   /** Smart sync: append only tracks not transferred before, into the earlier YT playlist. */
   onlyNew: boolean;
+  /** An existing playlist of the user to add to instead of creating one. */
+  targetId?: string | null;
   /** `kind: "albums"` only: albums to save to the YT Music library. */
   albums?: Album[];
+}
+
+/** A playlist the signed-in user owns on YouTube Music. */
+export interface OwnPlaylist {
+  id: string;
+  name: string;
+  tracks: number | null;
 }
 
 export interface TransferPlan {

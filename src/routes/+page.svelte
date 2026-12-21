@@ -489,7 +489,8 @@
           <Icon name="arrowRight" size={14} stroke={2.2} />
         </button>
       {:else if app.startTransfer && !app.report && !app.transferring}
-        <button class="btn primary" onclick={() => app.startTransfer?.()} disabled={updater.status === "downloading"}>
+        <button class="btn primary" onclick={() => app.startTransfer?.()} disabled={app.preparing || updater.status === "downloading"}>
+          {#if app.preparing}<span class="spinner"></span>{/if}
           {t("xfer.start")}
           <Icon name="arrowRight" size={14} stroke={2.2} />
         </button>

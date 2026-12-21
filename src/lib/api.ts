@@ -18,6 +18,7 @@ import type {
   SyncInfo,
   MatchProgress,
   MatchResult,
+  OwnPlaylist,
   Playlist,
   SpotifyApiStatus,
   SpotifyWebAccount,
@@ -125,6 +126,10 @@ export const searchAlternatives = (query: string) =>
   isTauri
     ? call<YtmSong[]>("search_alternatives", { query })
     : wrapMock(mock.searchAlternatives(query));
+
+/** The user's own YouTube Music playlists (to spot same-named ones). */
+export const ytmOwnPlaylists = () =>
+  isTauri ? call<OwnPlaylist[]>("ytm_own_playlists") : wrapMock(mock.ytmOwnPlaylists());
 
 export const runTransfer = (jobId: string, plan: TransferPlan) =>
   isTauri

@@ -11,7 +11,9 @@ use tauri::{AppHandle, Emitter};
 use tokio::sync::Mutex;
 
 use crate::error::{AppError, AppResult};
-use crate::matcher::{album_key, album_query, build_query, pick, pick_album, track_key};
+use crate::matcher::{
+    Fingerprint, album_key, album_query, build_query, pick, pick_album, track_key,
+};
 use crate::model::*;
 use crate::store::{CachedMatch, PlaylistSync, Store};
 use crate::ytmusic::client::{ADD_BATCH, YtmClient};
@@ -564,6 +566,40 @@ async fn transfer_albums(
     finish(rep, stop, saved, total)
 }
 
+/// Split `todo` for a playlist that already holds `have`: what is still to
+/// add, and the source keys of what is in it. Another upload of the same song
+/// counts as being in it.
+fn split_present(
+    todo: Vec<(String, Vec<String>)>,
+    have: &[YtmSong],
+    matches: &std::collections::BTreeMap<String, CachedMatch>,
+) -> (Vec<(String, Vec<String>)>, Vec<String>) {
+    let ids: HashSet<&str> = have.iter().map(|s| s.video_id.as_str()).collect();
+    let prints: Vec<Fingerprint> = have
+        .iter()
+        .map(|s| Fingerprint::new(&s.title, &s.artists))
+        .collect();
+    let mut present = Vec::new();
+    let mut add = Vec::new();
+    for (vid, keys) in todo {
+        let song = keys
+            .iter()
+            .filter_map(|k| matches.get(k)?.song.as_ref())
+            .find(|s| s.video_id == vid);
+        let there = ids.contains(vid.as_str())
+            || song.is_some_and(|s| {
+                let f = Fingerprint::new(&s.title, &s.artists);
+                prints.iter().any(|p| p.same_song(&f))
+            });
+        if there {
+            present.extend(keys);
+        } else {
+            add.push((vid, keys));
+        }
+    }
+    (add, present)
+}
+
 async fn transfer_playlist(
     to: &Reporter<'_>,
     client: &YtmClient,
@@ -585,10 +621,22 @@ async fn transfer_playlist(
     };
     let append = prior.is_some() && item.only_new;
     let mut todo = entries(item);
-    let playlist_id = match (&prior, item.only_new) {
-        (Some(p), true) => {
+    let mut done_keys: Vec<String> = Vec::new();
+    let playlist_id = match (&prior, item.only_new, &item.target_id) {
+        (Some(p), true, _) => {
             todo.retain(|(_, keys)| still_new(keys, |k| p.transferred.contains(k)));
             p.yt_playlist_id.clone()
+        }
+        // The user chose to add to a playlist of theirs.
+        (_, _, Some(target)) => {
+            to.send(0, todo.len() as u32, "checking");
+            let have = match client.playlist_songs(target).await {
+                Ok(h) => h,
+                Err(e) => return finish(rep, Some(e), Ok(()), todo.len() as u32),
+            };
+            let s = store.lock().await;
+            (todo, done_keys) = split_present(todo, &have, &s.data.matches);
+            target.clone()
         }
         _ => {
             to.send(0, todo.len() as u32, "creating");
@@ -604,7 +652,6 @@ async fn transfer_playlist(
     };
     rep.playlist_id = Some(playlist_id.clone());
     let total = todo.len() as u32;
-    let mut done_keys: Vec<String> = Vec::new();
     let mut stop = None;
     let mut rejects = 0;
     to.send(0, total, "adding");
@@ -842,6 +889,7 @@ mod tests {
             track_keys: keys.iter().map(|s| s.to_string()).collect(),
             source_id: None,
             only_new: false,
+            target_id: None,
             albums: Vec::new(),
         }
     }
@@ -1016,6 +1064,38 @@ mod tests {
             album: None,
             duration_ms: None,
         }
+    }
+
+    #[test]
+    fn adding_to_an_existing_playlist_skips_what_is_there() {
+        let named = |id: &str, title: &str, artist: &str| YtmSong {
+            title: title.into(),
+            artists: vec![artist.into()],
+            ..song(id)
+        };
+        let cached = |s: YtmSong| CachedMatch {
+            song: Some(s),
+            status: MatchStatus::Matched,
+            confidence: 1.0,
+            manual: false,
+            alternatives: vec![],
+        };
+        let matches = [
+            ("k1".to_string(), cached(named("v1", "One", "A"))),
+            ("k2".to_string(), cached(named("v2", "Two", "B"))),
+            ("k3".to_string(), cached(named("v3", "Three (Live)", "C"))),
+        ]
+        .into();
+        // v1 itself, another upload of "Two", and only the studio "Three".
+        let have = [
+            named("v1", "One", "A"),
+            named("other", "Two", "B & X"),
+            named("studio", "Three", "C"),
+        ];
+        let todo = entries(&plan(&["v1", "v2", "v3"], &["k1", "k2", "k3"]));
+        let (add, present) = split_present(todo, &have, &matches);
+        assert_eq!(add, vec![("v3".to_string(), vec!["k3".to_string()])]);
+        assert_eq!(present, ["k1", "k2"]);
     }
 
     #[tokio::test]

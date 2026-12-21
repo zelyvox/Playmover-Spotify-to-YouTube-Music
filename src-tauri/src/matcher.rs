@@ -354,6 +354,32 @@ pub fn pick(t: &Track, candidates: Vec<YtmSong>) -> MatchResult {
     }
 }
 
+/// Title, version words and artist names of a song, to tell whether another
+/// upload is the same song.
+pub struct Fingerprint {
+    title: String,
+    versions: BTreeSet<String>,
+    artists: Vec<String>,
+}
+
+impl Fingerprint {
+    pub fn new(title: &str, artists: &[String]) -> Self {
+        Self {
+            title: normalize_title(title),
+            versions: version_keywords(title),
+            artists: artists.iter().flat_map(|a| artist_names(a)).collect(),
+        }
+    }
+
+    /// Exact on purpose: a near miss would leave a song out.
+    pub fn same_song(&self, o: &Fingerprint) -> bool {
+        !self.title.is_empty()
+            && self.title == o.title
+            && self.versions == o.versions
+            && self.artists.iter().any(|a| o.artists.contains(a))
+    }
+}
+
 // --- albums ------------------------------------------------------------
 
 /// An album counts as found at or above this score.
@@ -431,6 +457,17 @@ pub fn pick_album(a: &Album, candidates: &[YtmAlbum]) -> Option<(YtmAlbum, f32)>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fingerprints_tell_songs_apart() {
+        let f = |t: &str, a: &str| Fingerprint::new(t, &[a.to_string()]);
+        let song = f("Timber (feat. Kesha)", "Pitbull");
+        assert!(song.same_song(&f("Timber", "Pitbull & Kesha")));
+        assert!(!song.same_song(&f("Timber (Live)", "Pitbull")));
+        assert!(!song.same_song(&f("Timber", "Someone Else")));
+        assert!(!song.same_song(&f("Time", "Pitbull")));
+        assert!(!f("", "A").same_song(&f("", "A")));
+    }
 
     fn tr(title: &str, artists: &[&str], dur: Option<u64>) -> Track {
         Track {

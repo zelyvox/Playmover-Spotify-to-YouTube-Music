@@ -7,6 +7,7 @@ import type {
   PublicPlaylist,
   ListeningReport,
   MissingRow,
+  OwnPlaylist,
   SyncInfo,
   Library,
   MatchProgress,
@@ -447,6 +448,17 @@ export async function searchAlternatives(query: string): Promise<YtmSong[]> {
 }
 
 // --- transfer --------------------------------------------------------------
+
+/** Two lists of the sample library exist already; `?demo=own-error` fails. */
+export async function ytmOwnPlaylists(): Promise<OwnPlaylist[]> {
+  await sleep(500);
+  if (new URLSearchParams(location.search).get("demo") === "own-error") fail("parse", "unexpected playlist list from YouTube Music");
+  return [
+    { id: "PLgece", name: "gece çalışma ", tracks: 12 },
+    { id: "PLodak", name: "Lo-fi & Odak", tracks: 9 },
+    { id: "PLbaska", name: "Başka Liste", tracks: 40 },
+  ];
+}
 
 export async function runTransfer(jobId: string, plan: TransferPlan): Promise<TransferReport> {
   cancelled.delete(jobId);

@@ -241,6 +241,10 @@ export const en: Record<keyof typeof tr, string> = {
   "src.web.trialAlt": "use the data export.",
   "src.web.advanced": "Advanced: connect with your own developer app (Premium)",
   "src.link.wayWeb": "everything, instantly, no Premium",
+  "src.hero.tagline": "Everything you love, over to YouTube Music in one go.",
+  "src.hero.label": "From Spotify to YouTube Music",
+  "src.chip.privacy": "Privacy",
+  "src.chip.unofficial": "Unofficial way",
 
   // --- target ---
   "tgt.heroTitle": "Sign in to YouTube Music",

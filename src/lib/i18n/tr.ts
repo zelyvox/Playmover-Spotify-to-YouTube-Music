@@ -239,6 +239,10 @@ export const tr = {
   "src.web.trialAlt": "veri dosyası yolunu kullan.",
   "src.web.advanced": "Gelişmiş: kendi geliştirici uygulamanla bağlan (Premium)",
   "src.link.wayWeb": "her şey, anında, Premium gerekmez",
+  "src.hero.tagline": "Beğendiğin her şey, tek seferde YouTube Music'e.",
+  "src.hero.label": "Spotify'dan YouTube Music'e",
+  "src.chip.privacy": "Gizlilik",
+  "src.chip.unofficial": "Resmî olmayan yol",
 
   // --- hedef ---
   "tgt.heroTitle": "YouTube Music ile giriş yap",

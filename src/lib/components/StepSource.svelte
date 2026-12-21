@@ -2,7 +2,7 @@
   import { onMount, tick } from "svelte";
   import { fade, fly, slide } from "svelte/transition";
   import { fx } from "$lib/fx.svelte";
-  import { dur, easeOut, T } from "$lib/motion.svelte";
+  import { dur, easeOut, motion, T } from "$lib/motion.svelte";
   import Num from "./Num.svelte";
   import { app, errMessage, type SourceKind } from "$lib/state.svelte";
   import * as api from "$lib/api";
@@ -11,6 +11,8 @@
   import Icon, { type IconName } from "./Icon.svelte";
   import CopyField from "./CopyField.svelte";
   import Rich from "./Rich.svelte";
+  import JourneyHero from "./JourneyHero.svelte";
+  import SourceArt from "./SourceArt.svelte";
 
   type Mode = "export" | "link" | "web";
   // `need` marks a badge that states a requirement (not a quality of the method);
@@ -22,6 +24,18 @@
   ];
 
   let mode = $state<Mode>("web");
+  // The card under the pointer plays its illustration once.
+  let hovered = $state<Mode | "">("");
+  // The two notes under the sign-in panel, folded into chips.
+  let showPrivacy = $state(false);
+  let showTrial = $state(false);
+
+  /** Choose a way; a new choice answers with a small burst from its card. */
+  function pick(id: Mode, el?: Element | null) {
+    if (id === mode) return;
+    mode = id;
+    if (!motion.reduced) fx.burst("ok", el ?? document.getElementById(`tab-${id}`), 8);
+  }
   let loadingExport = $state(false);
   // Once a library is loaded the source options fold away behind a text
   // button. Links stay open: people add several, one after another.
@@ -234,10 +248,17 @@
     else if (e.key === "ArrowLeft" || e.key === "ArrowUp") n = (idx - 1 + MODES.length) % MODES.length;
     else return;
     e.preventDefault();
-    mode = MODES[n].id;
-    document.getElementById(`tab-${mode}`)?.focus();
+    const el = document.getElementById(`tab-${MODES[n].id}`);
+    pick(MODES[n].id, el);
+    el?.focus();
   }
 </script>
+
+{#if !lib}
+  <div class="enter" style:--delay="0ms" out:slide={{ duration: dur(T.med), easing: easeOut }}>
+    <JourneyHero />
+  </div>
+{/if}
 
 {#if lib}
   <section class="ready" transition:slide={{ duration: dur(240), easing: easeOut }}>
@@ -318,32 +339,37 @@
   class="modes"
   role="tablist"
   aria-label={t("src.modesLabel")}
-  aria-orientation="vertical"
+  aria-orientation="horizontal"
   tabindex="-1"
   onkeydown={onTabKey}
 >
-  {#each MODES as m (m.id)}
+  {#each MODES as m, i (m.id)}
     <button
       id="tab-{m.id}"
-      class={["mode", { on: mode === m.id }]}
+      class={["scard", "enter", { on: mode === m.id }]}
+      style:--delay="{80 + i * 60}ms"
       role="tab"
       aria-selected={mode === m.id}
       aria-controls="panel-{m.id}"
       tabindex={mode === m.id ? 0 : -1}
-      onclick={() => (mode = m.id)}
+      onclick={(e) => pick(m.id, e.currentTarget)}
+      onpointerenter={() => (hovered = m.id)}
+      onpointerleave={() => (hovered = "")}
     >
-      <span class="ic"><Icon name={m.icon} size={18} /></span>
-      <span class="txt">
-        <span class="tt">{t(m.title)}</span>
+      <SourceArt kind={m.id} play={mode === m.id ? "loop" : hovered === m.id ? "once" : "rest"} />
+      <span class="tick" aria-hidden="true"><Icon name="check" size={12} stroke={3} /></span>
+      <span class="meta">
+        <span class="thead">
+          <span class="tt">{t(m.title)}</span>
+          <span class={["pill", m.rec ? "info" : m.need ? "warn" : "neutral"]} title={m.hint ? t(m.hint) : undefined}>{t(m.badge)}</span>
+        </span>
         <span class="td">{t(m.desc)}</span>
       </span>
-      <span class={["pill", m.rec ? "info" : m.need ? "warn" : "neutral"]} title={m.hint ? t(m.hint) : undefined}>{t(m.badge)}</span>
-      <span class="radio" aria-hidden="true"></span>
     </button>
   {/each}
 </div>
 
-<div class="panel" id="panel-{mode}" role="tabpanel" aria-labelledby="tab-{mode}">
+<div class="panel enter" style:--delay="280ms" id="panel-{mode}" role="tabpanel" aria-labelledby="tab-{mode}">
   {#key mode}
   <div class="pane" in:fly={{ y: 6, duration: dur(220), easing: easeOut }}>
   {#if mode === "export"}
@@ -490,7 +516,7 @@
           </span>
           {#if webBusy !== "login"}
             <div class="ctl">
-              <button class="btn primary" onclick={webLogin}>
+              <button class={["btn primary", { breathe: !webBusy }]} onclick={webLogin}>
                 <Icon name="user" size={16} />
                 {t("src.web.login")}
               </button>
@@ -507,18 +533,37 @@
       {/if}
     </div>
 
-    <div class="bars">
-      <div class="ibar neutral">
-        <Icon name="shield" size={16} />
-        <div class="ib"><strong>{t("src.web.noteTitle")}</strong> <Rich text={t("src.web.note")} /></div>
-      </div>
-      <div class="ibar warn">
-        <Icon name="info" size={16} />
-        <div class="ib">
-          <Rich text={t("src.web.trial")} />
-          <button class="linklike" onclick={() => (mode = "export")}>{t("src.web.trialAlt")}</button>
+    <!-- The privacy note and the "unofficial" warning, as chips that open in place. -->
+    <div class="chips">
+      <button class={["chip", "neutral", { open: showPrivacy }]} aria-expanded={showPrivacy} aria-controls="note-privacy" onclick={() => (showPrivacy = !showPrivacy)}>
+        <Icon name="shield" size={14} />
+        {t("src.chip.privacy")}
+        <span class={["chev", { up: showPrivacy }]}><Icon name="chevronDown" size={13} /></span>
+      </button>
+      <button class={["chip", "warn", { open: showTrial }]} aria-expanded={showTrial} aria-controls="note-trial" onclick={() => (showTrial = !showTrial)}>
+        <Icon name="info" size={14} />
+        {t("src.chip.unofficial")}
+        <span class={["chev", { up: showTrial }]}><Icon name="chevronDown" size={13} /></span>
+      </button>
+    </div>
+    <div id="note-privacy">
+      {#if showPrivacy}
+        <div class="ibar neutral fold" transition:slide={{ duration: dur(T.med), easing: easeOut }}>
+          <Icon name="shield" size={16} />
+          <div class="ib"><strong>{t("src.web.noteTitle")}</strong> <Rich text={t("src.web.note")} /></div>
         </div>
-      </div>
+      {/if}
+    </div>
+    <div id="note-trial">
+      {#if showTrial}
+        <div class="ibar warn fold" transition:slide={{ duration: dur(T.med), easing: easeOut }}>
+          <Icon name="info" size={16} />
+          <div class="ib">
+            <Rich text={t("src.web.trial")} />
+            <button class="linklike" onclick={() => (mode = "export")}>{t("src.web.trialAlt")}</button>
+          </div>
+        </div>
+      {/if}
     </div>
 
     <div class="group exp">
@@ -760,80 +805,155 @@
     margin: 0 0 var(--s2) 2px;
   }
 
-  /* --- source choice: a list of selectable settings rows --- */
+  /* --- entrance: hero, then the cards, then the panel --- */
+  .enter {
+    animation: step-in 420ms var(--ease) backwards;
+    animation-delay: var(--delay, 0ms);
+  }
+  @keyframes step-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .enter {
+      animation-delay: 0ms;
+    }
+  }
+
+  /* --- source choice: three picture cards --- */
   .modes {
-    display: flex;
-    flex-direction: column;
-    border: 1px solid var(--line);
-    border-radius: var(--r-lg);
-    background: var(--surface-glass);
-    backdrop-filter: var(--glass-blur);
-    overflow: hidden;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--s3);
     margin-bottom: var(--s5);
   }
   .modes:focus {
     outline: none;
   }
-  .mode {
+  .scard {
     position: relative;
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    align-items: center;
-    column-gap: var(--s4);
-    min-height: 60px;
-    padding: var(--s2) var(--s4);
-    border: 0;
-    background: transparent;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2);
+    min-width: 0;
+    min-height: 150px;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--surface-glass);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
     color: var(--text);
     font: inherit;
     text-align: left;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    transition: background-color var(--t-fast) var(--ease-soft);
+    transition:
+      border-color var(--t) var(--ease-soft),
+      box-shadow var(--t-slow) var(--ease),
+      background-color var(--t-fast) var(--ease-soft),
+      transform var(--t-slow) var(--ease);
   }
-  .mode + .mode {
-    border-top: 1px solid var(--line);
+  .scard:hover {
+    border-color: var(--line-3);
+    transform: translateY(-2px);
   }
-  .mode:hover {
-    background: var(--hover);
+  .scard:active {
+    transform: scale(var(--press));
+    transition-duration: 60ms;
   }
-  .mode:active {
-    background: var(--press-bg);
+  .scard:focus-visible {
+    outline-offset: 2px;
   }
-  .mode:focus-visible {
-    outline-offset: -2px;
+  .scard.on {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 5%, var(--surface-glass));
+    box-shadow:
+      0 0 0 1px var(--accent),
+      0 10px 28px -12px color-mix(in srgb, var(--accent) 70%, transparent);
   }
-  .mode.on {
-    background: var(--row-sel);
-  }
-  .mode::before {
-    content: "";
+  /* The radio, as a badge in the corner: empty ring, then filled with a tick. */
+  .tick {
     position: absolute;
-    left: 0;
-    top: 10px;
-    bottom: 10px;
-    width: 3px;
-    border-radius: 0 3px 3px 0;
-    background: var(--accent);
-    transform: scaleY(0);
-    transition: transform var(--t) var(--ease);
-  }
-  .mode.on::before {
-    transform: scaleY(1);
-  }
-  .radio {
-    width: 18px;
-    height: 18px;
+    top: 16px;
+    right: 16px;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
     border-radius: 50%;
     border: 1.5px solid var(--check);
     background: var(--surface);
+    color: transparent;
     transition:
-      border-width var(--t) var(--ease),
-      border-color var(--t-fast) var(--ease-soft);
+      background-color var(--t) var(--ease),
+      border-color var(--t) var(--ease),
+      color var(--t-fast) var(--ease),
+      transform var(--t-slow) var(--ease);
   }
-  .mode.on .radio {
-    border: 5px solid var(--accent);
-    background: var(--knob);
+  .scard.on .tick {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
+    transform: scale(1.08);
+  }
+  .meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: 0 2px;
+  }
+  .thead {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    min-width: 0;
+  }
+  .thead .tt {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .thead .pill {
+    flex: none;
+  }
+  .meta .td {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+
+  @media (max-width: 720px) {
+    .modes {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--s2);
+    }
+    .scard {
+      flex-direction: row;
+      align-items: center;
+      min-height: 0;
+    }
+    .scard > :global(.art) {
+      width: 128px;
+      flex: none;
+    }
+    .meta {
+      flex: 1;
+      padding-right: 28px;
+    }
+    .tick {
+      top: 50%;
+      right: 12px;
+      margin-top: -10px;
+    }
   }
 
   /* --- shared settings-row vocabulary --- */
@@ -849,10 +969,6 @@
     transition:
       background-color var(--t) var(--ease),
       color var(--t) var(--ease);
-  }
-  .mode.on .ic {
-    background: var(--accent-soft);
-    color: var(--accent);
   }
   .txt {
     display: flex;
@@ -962,13 +1078,84 @@
     background: var(--surface-2);
   }
 
-  /* --- InfoBar (Fluent) --- */
-  .bars {
+  /* --- the two notes as chips that open in place --- */
+  .chips {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
     gap: var(--s2);
     margin-top: var(--s3);
   }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 8px 0 10px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    font: inherit;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      border-color var(--t-fast) var(--ease-soft),
+      background-color var(--t-fast) var(--ease-soft),
+      transform var(--t) var(--ease);
+  }
+  .chip:active {
+    transform: scale(var(--press));
+    transition-duration: 60ms;
+  }
+  .chip.neutral {
+    background: var(--surface-2);
+    color: var(--text-2);
+  }
+  .chip.neutral:hover,
+  .chip.neutral.open {
+    border-color: var(--line-3);
+  }
+  .chip.warn {
+    background: var(--warn-soft);
+    border-color: color-mix(in srgb, var(--warn) 30%, transparent);
+    color: var(--warn);
+  }
+  .chip.warn:hover,
+  .chip.warn.open {
+    border-color: var(--warn);
+  }
+  .chip .chev {
+    color: currentColor;
+    opacity: 0.8;
+  }
+  .ibar.fold {
+    margin-top: var(--s2);
+  }
+
+  /* The sign-in button breathes while it waits: a soft accent glow that
+     swells and fades every 2.4 s (opacity only; off under reduced motion). */
+  .breathe {
+    position: relative;
+  }
+  .breathe::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    box-shadow:
+      0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent),
+      0 0 18px 2px color-mix(in srgb, var(--accent) 45%, transparent);
+    opacity: 0;
+    pointer-events: none;
+    animation: breathe 2.4s ease-in-out infinite;
+  }
+  @keyframes breathe {
+    50% {
+      opacity: 1;
+    }
+  }
+
+  /* --- InfoBar (Fluent) --- */
   .ibar {
     display: flex;
     align-items: flex-start;
@@ -1220,12 +1407,6 @@
   @media (max-width: 640px) {
     .srow:not(.status) {
       flex-wrap: wrap;
-    }
-    .mode {
-      grid-template-columns: auto minmax(0, 1fr) auto;
-    }
-    .mode .pill {
-      display: none;
     }
   }
 </style>

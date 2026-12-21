@@ -52,5 +52,5 @@ $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = Get-Content "$env:USERPROFILE\.tauri\n
 npx tauri build
 ```
 
-Output: `src-tauri/target/release/bundle/nsis/Nakil_<v>_x64-setup.exe` and
+Output: `src-tauri/target/release/bundle/nsis/Playmover_<v>_x64-setup.exe` and
 its `.sig`.

@@ -3,6 +3,15 @@
 Copy your Spotify library — liked songs and playlists — to YouTube Music.
 Windows desktop app, Rust core, no telemetry.
 
+![Transfer in progress](docs/screenshots/5-aktarim.png)
+
+## Download
+
+Get the Windows installer (`Playmover_<version>_x64-setup.exe`) from
+[Releases](https://github.com/zelyvox/Playmover-Spotify-to-YouTube-Music/releases/latest).
+The app updates itself after that. Until the installer is code signed,
+SmartScreen may say the publisher is unknown: choose *More info → Run anyway*.
+
 ## What it does
 
 - **Four Spotify sources:** sign in to Spotify inside the app (unofficial,
@@ -20,6 +29,19 @@ Windows desktop app, Rust core, no telemetry.
   only new tracks are added.
 - **Missing report:** tracks that could not be found, with search links,
   saved as HTML or CSV.
+
+## Screenshots
+
+The interface is in Turkish or English (Settings). Shown with sample data.
+
+| | |
+| --- | --- |
+| ![Choose a Spotify source](docs/screenshots/1-kaynak.png) | ![Connect YouTube Music](docs/screenshots/2-hedef.png) |
+| Choose a Spotify source | Connect YouTube Music |
+| ![Pick what to copy](docs/screenshots/3-secim.png) | ![Review uncertain matches](docs/screenshots/4-eslestirme.png) |
+| Pick what to copy | Review uncertain matches |
+| ![Transfer](docs/screenshots/5-aktarim.png) | ![Listening report](docs/screenshots/6-dinleme-karnesi.png) |
+| Transfer | Listening report |
 
 ## Privacy
 

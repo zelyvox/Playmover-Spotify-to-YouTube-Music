@@ -5,9 +5,10 @@ Windows desktop app, Rust core, no telemetry. *(Working name.)*
 
 ## What it does
 
-- **Three Spotify sources:** your Spotify data export (no Premium needed),
-  public playlist links, or the Spotify Web API with your own developer app
-  (Premium required by Spotify since 2026-02).
+- **Four Spotify sources:** sign in to Spotify inside the app (unofficial,
+  see below), your Spotify data export (no Premium needed), public playlist
+  links, or the Spotify Web API with your own developer app (Premium
+  required by Spotify since 2026-02).
 - **Sign in to YouTube Music inside the app** — no copying request headers
   from developer tools (that remains available under *Advanced*).
 - **Careful matching:** every track is searched and scored by title, artist,
@@ -25,6 +26,15 @@ Windows desktop app, Rust core, no telemetry. *(Working name.)*
 Credentials are kept only in Windows Credential Manager. The app talks to
 Spotify, YouTube Music and the update endpoint — nothing else, and it sends
 no telemetry.
+
+**Spotify sign-in is unofficial.** It reads your library the way the
+Spotify web player does, through endpoints Spotify does not document or
+support, and it may stop working at any time; the data export always
+works. It only reads, one request at a time with pauses. Your password is
+typed on Spotify's own page and never reaches Nakil; the player's token
+stays in memory, and the sign-in window's browser data (Spotify's cookies)
+is deleted when you sign out and whenever Nakil starts or closes. Nakil is
+not affiliated with or endorsed by Spotify.
 
 ## Development
 

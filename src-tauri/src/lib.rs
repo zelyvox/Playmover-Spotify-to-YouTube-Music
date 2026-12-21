@@ -10,7 +10,7 @@ pub mod ytmusic;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager, RunEvent, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::{Mutex, RwLock};
@@ -90,7 +90,10 @@ fn forget_ytm() -> AppResult<()> {
 /// half-finished or abandoned Google sign-in does not stay on disk. Never
 /// while a sign-in window is open (that one is still in use). Best effort.
 async fn wipe_unused_profile(app: &AppHandle, st: &AppState) {
-    if app.get_webview_window(ytmusic::login::LOGIN_LABEL).is_some() {
+    if app
+        .get_webview_window(ytmusic::login::LOGIN_LABEL)
+        .is_some()
+    {
         return;
     }
     let in_use = st.ytm.read().await.is_some()
@@ -440,6 +443,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            // No Spotify web session carries over from an earlier run.
+            spotify::web::wipe_profile(app.handle());
             let state = AppState {
                 http: http_client(),
                 store: Mutex::new(Store::open(&store_path(app.handle()))),
@@ -477,6 +482,11 @@ pub fn run() {
             save_report_csv,
             save_missing_report,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                spotify::web::wipe_profile(app);
+            }
+        });
 }

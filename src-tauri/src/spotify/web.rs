@@ -333,14 +333,33 @@ fn hidden_label() -> String {
     )
 }
 
-fn profile_dir(app: &AppHandle) -> AppResult<std::path::PathBuf> {
-    let dir = app
+fn profile_path(app: &AppHandle) -> AppResult<std::path::PathBuf> {
+    Ok(app
         .path()
         .app_local_data_dir()
         .map_err(|_| AppError::Storage("no app data folder".into()))?
-        .join("spotify-webview");
+        .join("spotify-webview"))
+}
+
+fn profile_dir(app: &AppHandle) -> AppResult<std::path::PathBuf> {
+    let dir = profile_path(app)?;
     std::fs::create_dir_all(&dir)?;
     Ok(dir)
+}
+
+/// Deletes the sign-in window's browser profile (Spotify's cookies), so a
+/// Spotify session never outlives one run of the app. Called at start-up,
+/// before any window uses the folder (this also covers a crash), and again
+/// on exit, where the web view may still hold files: best effort there.
+pub fn wipe_profile(app: &AppHandle) {
+    let Ok(dir) = profile_path(app) else { return };
+    match std::fs::remove_dir_all(&dir) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_e) => {
+            dlog!("could not remove the sign-in profile: {_e}");
+        }
+    }
 }
 
 fn player_url(path: &str) -> AppResult<url::Url> {
@@ -447,7 +466,7 @@ async fn learn(app: &AppHandle, win: &WebviewWindow, s: &mut WebSession) {
     if let Ok(u) = player_url(LIKED_PATH)
         && win.navigate(u).is_ok()
     {
-        let ok = wait_for(
+        let _ok = wait_for(
             app,
             win,
             s,
@@ -456,7 +475,7 @@ async fn learn(app: &AppHandle, win: &WebviewWindow, s: &mut WebSession) {
         )
         .await;
         s.liked = liked_uri(s);
-        dlog!("learn liked: {ok} (as playlist: {})", s.liked.is_some());
+        dlog!("learn liked: {_ok} (as playlist: {})", s.liked.is_some());
     }
     wait_for(
         app,
@@ -471,8 +490,8 @@ async fn learn(app: &AppHandle, win: &WebviewWindow, s: &mut WebSession) {
         && let Ok(u) = player_url(&format!("playlist/{id}"))
         && win.navigate(u).is_ok()
     {
-        let ok = wait_for(app, win, s, |s| s.op(OP_PLAYLIST).is_some(), &mut None).await;
-        dlog!("learn playlist: {ok}");
+        let _ok = wait_for(app, win, s, |s| s.op(OP_PLAYLIST).is_some(), &mut None).await;
+        dlog!("learn playlist: {_ok}");
     }
     dlog!("learnt {:?}", s);
 }
@@ -838,6 +857,7 @@ enum LibItem {
         id: String,
         name: String,
         owner: Option<String>,
+        image: Option<String>,
     },
     Album(Album),
     Other,
@@ -867,6 +887,7 @@ fn lib_item(it: &Value) -> LibItem {
                 .pointer("/ownerV2/data/name")
                 .and_then(Value::as_str)
                 .map(String::from),
+            image: super::cover_url(data.pointer("/images/items/0/sources")),
         };
     }
     if uri.starts_with("spotify:album:") {
@@ -898,7 +919,7 @@ pub async fn load_library(
     };
 
     let (lname, lop) = r.s.op(&[OP_LIBRARY]).ok_or_else(missing)?;
-    let mut metas: Vec<(String, String, Option<String>)> = Vec::new();
+    let mut metas: Vec<(String, String, Option<String>, Option<String>)> = Vec::new();
     let flat = [
         ("flatten", json!(true)),
         ("includeFoldersWhenFlattening", json!(false)),
@@ -906,7 +927,12 @@ pub async fn load_library(
         ("textFilter", json!("")),
     ];
     r.pages(&lname, &lop, &flat, PAGE, |it| match lib_item(it) {
-        LibItem::Playlist { id, name, owner } => metas.push((id, name, owner)),
+        LibItem::Playlist {
+            id,
+            name,
+            owner,
+            image,
+        } => metas.push((id, name, owner, image)),
         LibItem::Album(a) => lib.albums.push(a),
         LibItem::Other => {}
     })
@@ -938,12 +964,12 @@ pub async fn load_library(
         return Err(missing());
     }
     // The liked-songs playlist is not a playlist of its own here.
-    metas.retain(|(id, _, _)| Some(id) != liked_id.as_ref());
+    metas.retain(|(id, ..)| Some(id) != liked_id.as_ref());
     lib.skipped += skipped;
 
     if !metas.is_empty() {
         let (pname, pop) = r.s.op(OP_PLAYLIST).ok_or_else(missing)?;
-        for (id, name, owner) in metas {
+        for (id, name, owner, image) in metas {
             let mut tracks = Vec::new();
             let mut skipped = 0;
             let uri = [("uri", json!(format!("spotify:playlist:{id}")))];
@@ -960,6 +986,7 @@ pub async fn load_library(
                         id,
                         name,
                         owner,
+                        image,
                         tracks,
                     });
                 }
@@ -1185,11 +1212,25 @@ mod tests {
         assert_eq!(total, Some(4));
         assert_eq!(items.len(), 4);
         assert!(matches!(lib_item(&items[0]),
-            LibItem::Playlist { ref id, ref name, ref owner } if id == "P1" && name == "Mine" && owner.as_deref() == Some("Me")));
+            LibItem::Playlist { ref id, ref name, ref owner, .. } if id == "P1" && name == "Mine" && owner.as_deref() == Some("Me")));
         assert!(matches!(lib_item(&items[1]),
             LibItem::Album(ref a) if a.title == "Rec" && a.artists == vec!["Band".to_string()]));
         assert!(matches!(lib_item(&items[2]), LibItem::Other));
         assert!(matches!(lib_item(&items[3]), LibItem::Other));
         assert!(list_of(&json!({"data": {"x": 1}})).is_none());
+    }
+
+    #[test]
+    fn playlist_cover_only_from_spotify_hosts() {
+        let item = |url: &str| {
+            json!({"item": {"_uri": "spotify:playlist:P1", "data": {
+                "name": "Mine",
+                "images": {"items": [{"sources": [{"url": url, "width": 300}]}]}
+            }}})
+        };
+        assert!(matches!(lib_item(&item("https://i.scdn.co/image/abc")),
+            LibItem::Playlist { image: Some(ref u), .. } if u == "https://i.scdn.co/image/abc"));
+        assert!(matches!(lib_item(&item("https://evil.example/x.jpg")),
+            LibItem::Playlist { image: None, .. }));
     }
 }

@@ -19,6 +19,52 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.4.2",
+    date: "2026-12-21",
+    notes: [
+      {
+        kind: "fix",
+        tr: "Bağlantı kopunca ya da YouTube Music istekleri sınırlayınca aranamayan şarkılar artık \"bulunamadı\" diye kalmıyor; \"Yeniden ara\" ile tekrar denenebiliyor.",
+        en: "Songs that could not be searched because the connection dropped or YouTube Music limited requests no longer stay \"not found\"; try them again with \"Search again\".",
+      },
+      {
+        kind: "fix",
+        tr: "YouTube Music'in kabul etmediği tek bir video artık beğenilenlerin aktarımını durdurmuyor; atlanıp devam ediliyor.",
+        en: "A single video YouTube Music refuses no longer stops the transfer of your liked songs; it is skipped.",
+      },
+      {
+        kind: "fix",
+        tr: "Daha önce aktarılan beğeniler yeniden gönderilmiyor ve aktarım kayıtları her YouTube Music hesabı için ayrı tutuluyor.",
+        en: "Likes moved earlier are not sent again, and transfer records are kept separately for each YouTube Music account.",
+      },
+      {
+        kind: "fix",
+        tr: "Aktarım bitince \"Yeni aktarım\" ile hemen yenisine geçilebiliyor; hatayla biten aktarım artık \"tamamlandı\" görünmüyor.",
+        en: "Start the next one with \"New transfer\" when a transfer ends; one that ended with an error no longer says \"complete\".",
+      },
+      {
+        kind: "fix",
+        tr: "Aynı adlı listelerin ilerlemesi ve sonucu birbirine karışmıyor.",
+        en: "Playlists with the same name no longer mix up their progress and results.",
+      },
+      {
+        kind: "fix",
+        tr: "Eşleştirmede \"Otomatik seçime dön\" kalıcı oldu ve elle seçince ilk öneri adaylardan kaybolmuyor.",
+        en: "\"Back to automatic pick\" is now remembered, and the first suggestion stays among the candidates after a manual pick.",
+      },
+      {
+        kind: "fix",
+        tr: "Spotify kitaplığı okunurken kısa bir bağlantı kopması artık listelerin eksik gelmesine yol açmıyor.",
+        en: "A short connection drop while reading your Spotify library no longer leaves playlists out.",
+      },
+      {
+        kind: "fix",
+        tr: "Dinleme karnesi saatleri bilgisayarının saatiyle gösteriyor; CSV dosyaları Excel'de Türkçe harfleri doğru açıyor.",
+        en: "The listening report uses your computer's time zone, and CSV files show accented letters correctly in Excel.",
+      },
+    ],
+  },
+  {
     version: "0.4.1",
     date: "2026-12-21",
     notes: [

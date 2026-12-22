@@ -57,7 +57,7 @@
       <div class="eic"><Icon name="chart" size={22} stroke={1.6} /></div>
       <h2>{t("rep.emptyTitle")}</h2>
       <p class="muted">{app.source === "export" ? t("rep.emptyNoHistory") : t("rep.emptyBody")}</p>
-      <button class="btn primary" onclick={() => app.go(0)}><Icon name="archive" size={16} /> {t("rep.emptyCta")}</button>
+      <button class="btn primary" onclick={() => app.goToExport()}><Icon name="archive" size={16} /> {t("rep.emptyCta")}</button>
     </div>
   </div>
 {:else}

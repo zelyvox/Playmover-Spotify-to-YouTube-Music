@@ -24,7 +24,7 @@
     { id: "link", icon: "link", title: "src.link.title", desc: "src.link.desc", badge: "src.link.badge" },
   ];
 
-  let mode = $state<Mode>("web");
+  let mode = $state<Mode>(app.sourceRequest ?? "web");
   // The card under the pointer plays its illustration once.
   let hovered = $state<Mode | "">("");
   // The two notes under the sign-in panel, folded into chips.
@@ -40,7 +40,12 @@
   let loadingExport = $state(false);
   // Once a library is loaded the source options fold away behind a text
   // button. Links stay open: people add several, one after another.
-  let showModes = $state(false);
+  let showModes = $state(app.sourceRequest !== null);
+  onMount(() => {
+    if (!app.sourceRequest) return;
+    app.sourceRequest = null;
+    void tick().then(() => document.getElementById(`tab-${mode}`)?.focus());
+  });
 
   let tilesEl: HTMLElement | undefined = $state();
 

@@ -22,6 +22,7 @@ const SCOPES: &str = "user-library-read playlist-read-private playlist-read-coll
 const AUTHORIZE_URL: &str = "https://accounts.spotify.com/authorize";
 const TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
 pub(crate) const API: &str = "https://api.spotify.com/v1";
+// Every stored key is also listed in `windows/hooks.nsh` (uninstall).
 const KEY_CLIENT: &str = "spotify.client_id";
 const KEY_TOKEN: &str = "spotify.token";
 const VERIFIER_ALPHABET: &[u8] =

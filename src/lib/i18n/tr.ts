@@ -249,6 +249,11 @@ export const tr = {
   "src.chip.unofficial": "Resmî olmayan yol",
 
   // --- hedef ---
+  "acct.login": "Giriş yap",
+  "acct.logout": "Çıkış yap",
+  "acct.switch": "Hesap değiştir",
+  "acct.switchNote": "Hesap değiştirirken önce bu hesaptan çıkılır, sonra giriş penceresi açılır.",
+  "acct.locked": "Eşleştirme ya da aktarım sürerken hesap değiştirilemez.",
   "tgt.heroTitle": "YouTube Music ile giriş yap",
   "tgt.heroBody": "Ayrı bir pencerede music.youtube.com açılır. Her zamanki gibi giriş yap; pencere kapandığında oturum Playmover'a geçer.",
   "tgt.login": "YouTube Music ile giriş yap",

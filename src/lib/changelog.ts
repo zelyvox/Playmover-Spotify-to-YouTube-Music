@@ -19,6 +19,27 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.4.3",
+    date: "2026-12-22",
+    notes: [
+      {
+        kind: "fix",
+        tr: "Birden çok Google hesabın varsa Playmover artık giriş penceresinde açık olan hesabı kullanıyor, hep ilkini değil.",
+        en: "If you have several Google accounts, Playmover now uses the one open in the sign-in window, not always the first.",
+      },
+      {
+        kind: "fix",
+        tr: "Dinleme karnesindeki \"Veri dosyası yükle\" düğmesi artık doğrudan veri dosyası seçeneğini açıyor.",
+        en: "The button for loading a data file in the listening report now opens the data file option directly.",
+      },
+      {
+        kind: "fix",
+        tr: "Playmover'ı uygulama verileriyle birlikte kaldırınca Windows'ta saklanan giriş bilgileri de siliniyor.",
+        en: "Uninstalling Playmover together with its app data now also removes the sign-ins stored in Windows.",
+      },
+    ],
+  },
+  {
     version: "0.4.2",
     date: "2026-12-22",
     notes: [

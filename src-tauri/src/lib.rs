@@ -22,6 +22,7 @@ use transfer::Jobs;
 use ytmusic::auth::{BrowserAuth, parse_raw_headers};
 use ytmusic::client::YtmClient;
 
+// Every stored key is also listed in `windows/hooks.nsh` (uninstall).
 const KEY_YTM_AUTH: &str = "ytm.auth";
 const KEY_YTM_SOURCE: &str = "ytm.source";
 
@@ -139,7 +140,7 @@ async fn ytm_client(app: &AppHandle, st: &AppState) -> AppResult<(YtmClient, Ytm
         return Err(AppError::Auth(msg));
     }
     let generation = st.auth_gen.load(Ordering::SeqCst);
-    let fresh = ytmusic::login::refresh(app)
+    let fresh = ytmusic::login::refresh(app, &auth.authuser)
         .await?
         .ok_or(AppError::Auth(msg))?;
     let client = YtmClient::new(st.http.clone(), Some(fresh.clone()));

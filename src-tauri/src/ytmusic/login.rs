@@ -26,6 +26,16 @@ const LOGIN_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const ACCOUNT_EVERY: Duration = Duration::from_secs(10);
 /// How long we wait for a stale login window to go away.
 const STALE_WAIT: Duration = Duration::from_secs(2);
+/// Polls we wait for the page to say which account it shows.
+const INDEX_TRIES: u32 = 5;
+/// The page's own index of the Google account it shows (`x-goog-authuser`).
+const READ_INDEX: &str = r#"(() => {
+  try {
+    return window.ytcfg.get("LOGGED_IN") ? String(window.ytcfg.get("SESSION_INDEX")) : "";
+  } catch {
+    return "";
+  }
+})()"#;
 
 /// Hidden windows get a fresh label each time, so a slow close never collides.
 static HIDDEN_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -157,11 +167,35 @@ async fn read_session(win: &WebviewWindow) -> Option<String> {
     Some(header)
 }
 
-fn auth_from(cookie: String) -> BrowserAuth {
-    // TODO(authuser): always the first signed-in Google account of the profile.
+/// The callback value is JSON (a string); only a short number is accepted.
+fn parse_index(raw: &str) -> Option<String> {
+    let s: String = serde_json::from_str(raw).ok()?;
+    let valid = (1..=2).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit());
+    valid.then_some(s)
+}
+
+/// Index of the account the page is signed in with; None while it is not
+/// signed in, still loading, or does not say.
+async fn read_index(win: &WebviewWindow) -> Option<String> {
+    let (tx, rx) = tokio::sync::oneshot::channel::<String>();
+    let tx = std::sync::Mutex::new(Some(tx));
+    win.eval_with_callback(READ_INDEX, move |s| {
+        if let Some(tx) = tx.lock().ok().and_then(|mut g| g.take()) {
+            let _ = tx.send(s);
+        }
+    })
+    .ok()?;
+    let raw = tokio::time::timeout(Duration::from_secs(3), rx)
+        .await
+        .ok()?
+        .ok()?;
+    parse_index(&raw)
+}
+
+fn auth_from(cookie: String, authuser: String) -> BrowserAuth {
     BrowserAuth {
         cookie,
-        authuser: "0".into(),
+        authuser,
         user_agent: webview_user_agent(),
     }
 }
@@ -193,6 +227,7 @@ pub async fn login(
     let win = build_window(app, LOGIN_LABEL, true, origin_url()?)?;
     let started = Instant::now();
     let mut last_check: Option<Instant> = None;
+    let mut index_misses = 0;
     loop {
         // Closed by the user, or replaced by a newer sign-in: this loop is done.
         if LOGIN_SEQ.load(Ordering::SeqCst) != seq || app.get_webview_window(LOGIN_LABEL).is_none()
@@ -214,8 +249,15 @@ pub async fn login(
             && due
             && let Some(cookie) = read_session(&win).await
         {
+            let index = read_index(&win).await;
+            if index.is_none() && index_misses < INDEX_TRIES {
+                index_misses += 1;
+                tokio::time::sleep(POLL).await;
+                continue;
+            }
             last_check = Some(Instant::now());
-            let auth = auth_from(cookie);
+            // A page that never says falls back to the first account.
+            let auth = auth_from(cookie, index.unwrap_or_else(|| "0".into()));
             let client = YtmClient::new(http.clone(), Some(auth.clone()));
             if let Ok(account) = client.account().await {
                 let _ = win.destroy();
@@ -234,18 +276,19 @@ pub fn cancel(app: &AppHandle) {
 
 /// Re-read cookies from the saved profile in a hidden window (Google rotates
 /// some session cookies). Returns None if the profile is no longer signed in.
-pub async fn refresh(app: &AppHandle) -> AppResult<Option<BrowserAuth>> {
+/// `authuser` is the account chosen at sign-in: a refresh never switches it.
+pub async fn refresh(app: &AppHandle, authuser: &str) -> AppResult<Option<BrowserAuth>> {
     let win = build_window(app, &hidden_label(), false, origin_url()?)?;
     // Give the page time to load and rotate cookies.
     let mut result = None;
     for _ in 0..12 {
         tokio::time::sleep(Duration::from_millis(1000)).await;
         if let Some(c) = read_session(&win).await {
-            result = Some(auth_from(c));
+            result = Some(auth_from(c, authuser.into()));
             // One more beat so a rotation in flight lands.
             tokio::time::sleep(Duration::from_millis(1500)).await;
             if let Some(c2) = read_session(&win).await {
-                result = Some(auth_from(c2));
+                result = Some(auth_from(c2, authuser.into()));
             }
             break;
         }
@@ -327,6 +370,15 @@ mod tests {
             "https://myaccount.google.com/",
         ] {
             assert!(!ok(u), "{u} should be blocked");
+        }
+    }
+
+    #[test]
+    fn account_index() {
+        assert_eq!(parse_index("\"0\"").as_deref(), Some("0"));
+        assert_eq!(parse_index("\"12\"").as_deref(), Some("12"));
+        for raw in ["", "null", "1", "\"\"", "\"undefined\"", "\"-1\"", "\"123\"", "\"1\\r\\nx: y\""] {
+            assert_eq!(parse_index(raw), None, "{raw}");
         }
     }
 

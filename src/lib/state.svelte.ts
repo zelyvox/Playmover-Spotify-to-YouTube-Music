@@ -86,6 +86,8 @@ class AppState {
 
   library = $state<Library | null>(null);
   source = $state<SourceKind>("");
+  /** The way the source step should open with; it clears this once shown. */
+  sourceRequest = $state<"export" | null>(null);
 
   ytm = $state<YtmAccount | null>(null);
 
@@ -141,6 +143,12 @@ class AppState {
     if (step === 4 && this.report && !this.transferring && this.#selectionId() !== this.#reportFor) this.report = null;
     this.step = step;
     if (step > this.reached) this.reached = step;
+  }
+
+  /** Open the source step on the data-file way. */
+  goToExport() {
+    this.sourceRequest = "export";
+    this.go(0);
   }
 
   #selectionId(): string {

@@ -258,6 +258,17 @@ class AppState {
     this.addPlaylist({ id: TOP100_ID, name, owner: null, tracks }, this.source || "export");
   }
 
+  /** Transfer records belong to an account: after a change the selection step
+   * reads them again before anything can be transferred. */
+  accountChanged() {
+    this.sync = {};
+    this.onlyNew = {};
+    this.report = null;
+    this.transferProgress = {};
+    this.reached = Math.min(this.reached, 1);
+    this.step = Math.min(this.step, 1);
+  }
+
   // --- selection -----------------------------------------------------------
 
   /** Unique tracks of everything selected, in first-seen order. */

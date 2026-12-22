@@ -20,8 +20,18 @@ export interface Release {
 export const CHANGELOG: Release[] = [
   {
     version: "0.4.3",
-    date: "2026-12-22",
+    date: "2026-12-23",
     notes: [
+      {
+        kind: "feature",
+        tr: "Sol alttaki YouTube Music'e tıklayınca hangi hesapta olduğunu görüyor, oradan hesap değiştirebiliyor ya da çıkış yapabiliyorsun.",
+        en: "Click YouTube Music at the bottom left to see which account is in use, switch accounts or sign out.",
+      },
+      {
+        kind: "fix",
+        tr: "Uygulama ve kurulum dosyası artık Playmover'ın kendi simgesini taşıyor.",
+        en: "The app and its installer now carry Playmover's own icon.",
+      },
       {
         kind: "fix",
         tr: "Birden çok Google hesabın varsa Playmover artık giriş penceresinde açık olan hesabı kullanıyor, hep ilkini değil.",

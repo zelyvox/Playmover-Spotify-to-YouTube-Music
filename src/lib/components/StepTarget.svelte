@@ -1,67 +1,22 @@
 <script lang="ts">
   import { slide } from "svelte/transition";
   import { dur, easeOut } from "$lib/motion.svelte";
-  import { app, errMessage } from "$lib/state.svelte";
-  import * as api from "$lib/api";
+  import { app } from "$lib/state.svelte";
+  import { account } from "$lib/account.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import Icon from "./Icon.svelte";
   import Rich from "./Rich.svelte";
 
-  let waiting = $state(false);
-  let busy = $state<"" | "connect" | "disconnect">("");
   let advanced = $state(false);
   let headers = $state("");
   let reveal = $state(false);
 
-  async function login() {
-    waiting = true;
-    try {
-      app.ytm = await api.ytmLoginWindow();
-      app.toast("success", t("tgt.connectedToast"), app.ytm.name ?? app.ytm.handle ?? "");
-    } catch (e) {
-      const kind = e && typeof e === "object" && "kind" in e ? String(e.kind) : "";
-      if (kind !== "cancelled") app.error(e, t("tgt.loginError"));
-    } finally {
-      waiting = false;
-    }
-  }
-
-  async function cancelLogin() {
-    try {
-      await api.ytmLoginCancel();
-    } catch (e) {
-      app.error(e);
-    }
-    waiting = false;
-  }
-
   async function connectHeaders(e: Event) {
     e.preventDefault();
-    busy = "connect";
-    try {
-      app.ytm = await api.ytmConnect(headers);
-      headers = "";
-      reveal = false;
-      app.toast("success", t("tgt.connectedToast"), app.ytm.name ?? app.ytm.handle ?? "");
-    } catch (err) {
-      app.toast("error", t("tgt.headersError"), errMessage(err), 9000);
-    } finally {
-      busy = "";
-    }
+    if (!(await account.connect(headers))) return;
+    headers = "";
+    reveal = false;
   }
-
-  async function disconnect() {
-    busy = "disconnect";
-    try {
-      await api.ytmDisconnect();
-      app.ytm = null;
-    } catch (e) {
-      app.error(e, t("tgt.disconnectError"));
-    } finally {
-      busy = "";
-    }
-  }
-
 </script>
 
 <h3 class="gtitle">{app.ytm ? t("tgt.connectedAs") : t("tgt.accountTitle")}</h3>
@@ -75,8 +30,8 @@
       </div>
       <div class="ctl">
         <span class="pill ok">{t("tgt.connected")}</span>
-        <button class="btn" onclick={disconnect} disabled={busy === "disconnect"}>
-          {#if busy === "disconnect"}<span class="spinner"></span>{:else}<Icon name="logout" size={16} />{/if}
+        <button class="btn" onclick={() => account.logout()} disabled={!!account.busy || account.locked}>
+          {#if account.busy === "logout"}<span class="spinner"></span>{:else}<Icon name="logout" size={16} />{/if}
           {t("tgt.disconnect")}
         </button>
       </div>
@@ -90,20 +45,20 @@
         <span class="tt strong">{t("tgt.heroTitle")}</span>
         <span class="td">{t("tgt.heroBody")}</span>
       </div>
-      {#if !waiting}
+      {#if account.busy !== "login"}
         <div class="ctl">
-          <button class="btn primary" onclick={login}>
+          <button class="btn primary" onclick={() => account.login()} disabled={!!account.busy}>
             <Icon name="user" size={16} />
             {t("tgt.login")}
           </button>
         </div>
       {/if}
     </div>
-    {#if waiting}
+    {#if account.busy === "login"}
       <div class="srow status" role="status" transition:slide={{ duration: dur(167), easing: easeOut }}>
         <span class="ic"><span class="spinner"></span></span>
         <span class="td">{t("tgt.waiting")}</span>
-        <div class="ctl"><button class="btn sm" onclick={cancelLogin}>{t("common.cancel")}</button></div>
+        <div class="ctl"><button class="btn sm" onclick={() => account.cancelLogin()}>{t("common.cancel")}</button></div>
       </div>
     {/if}
   </div>
@@ -152,9 +107,9 @@
           <div class="ta-foot">
             <span class="faint small tnum">{t("tgt.adv.chars", { n: headers.length })}</span>
             <div class="spacer"></div>
-            <button class="btn" type="button" onclick={() => (headers = "")} disabled={!headers || !!busy}>{t("common.clear")}</button>
-            <button class="btn primary" type="submit" disabled={!headers.trim() || !!busy}>
-              {#if busy === "connect"}<span class="spinner"></span> {t("tgt.adv.connecting")}{:else}<Icon name="link" size={16} /> {t("tgt.adv.connect")}{/if}
+            <button class="btn" type="button" onclick={() => (headers = "")} disabled={!headers || !!account.busy}>{t("common.clear")}</button>
+            <button class="btn primary" type="submit" disabled={!headers.trim() || !!account.busy}>
+              {#if account.busy === "connect"}<span class="spinner"></span> {t("tgt.adv.connecting")}{:else}<Icon name="link" size={16} /> {t("tgt.adv.connect")}{/if}
             </button>
           </div>
         </form>

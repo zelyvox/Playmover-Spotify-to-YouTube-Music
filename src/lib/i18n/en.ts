@@ -251,6 +251,11 @@ export const en: Record<keyof typeof tr, string> = {
   "src.chip.unofficial": "Unofficial way",
 
   // --- target ---
+  "acct.login": "Sign in",
+  "acct.logout": "Sign out",
+  "acct.switch": "Switch account",
+  "acct.switchNote": "Switching signs this account out first, then opens the sign-in window.",
+  "acct.locked": "The account cannot change while matching or transferring.",
   "tgt.heroTitle": "Sign in to YouTube Music",
   "tgt.heroBody": "music.youtube.com opens in a separate window. Sign in as usual; when the window closes, the session is handed to Playmover.",
   "tgt.login": "Sign in to YouTube Music",

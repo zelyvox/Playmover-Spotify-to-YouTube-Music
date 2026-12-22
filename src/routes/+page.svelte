@@ -17,6 +17,8 @@
   import WhatsNew from "$lib/components/WhatsNew.svelte";
   import MusicField from "$lib/components/MusicField.svelte";
   import Eq from "$lib/components/Eq.svelte";
+  import AccountChip from "$lib/components/AccountChip.svelte";
+  import { account } from "$lib/account.svelte";
   import { fx } from "$lib/fx.svelte";
   import { whatsNew } from "$lib/whatsnew.svelte";
   import { theme, type ThemePref } from "$lib/theme.svelte";
@@ -153,7 +155,7 @@
     api
       .ytmStatus()
       .then((a) => {
-        app.ytm = a;
+        if (!account.touched) app.ytm = a;
       })
       .catch(() => {});
     void updater.init();
@@ -303,7 +305,7 @@
               <span class={["led", { on: !!app.ytm }]}></span>
               <div class="cw">
                 <div class="ct">YouTube Music</div>
-                <div class="cs">{app.ytm ? (app.ytm.name ?? app.ytm.handle ?? t("side.connected")) : t("side.notConnected")}</div>
+                <div class="cs">{account.label}</div>
               </div>
             </div>
             <div class="msep" role="presentation"></div>
@@ -449,11 +451,7 @@
       Spotify
       {#if app.library}<span class="cm">{spotifyLine}</span>{/if}
     </span>
-    <span class="chip" title={app.ytm ? (app.ytm.name ?? app.ytm.handle ?? t("side.connected")) : t("side.notConnected")}>
-      <span class={["led", { on: !!app.ytm }]}></span>
-      YouTube Music
-      {#if app.ytm}<span class="cm">{app.ytm.name ?? app.ytm.handle ?? t("side.connected")}</span>{/if}
-    </span>
+    <AccountChip />
     {#if !api.isTauri}<span class="chip demo" title={t("side.demoHint")}>{t("side.demo")}</span>{/if}
     {#if busy}
       <span class="chip live" role="status" in:popIn out:popOut>

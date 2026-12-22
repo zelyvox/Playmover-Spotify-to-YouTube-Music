@@ -1,0 +1,14 @@
+<!-- The mark from the title bar (src/routes/+page.svelte). Source of every icon here: npx tauri icon src-tauri/icons/app-icon.svg -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 40 40">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3ed49b" />
+      <stop offset="0.45" stop-color="#4fb8e8" />
+      <stop offset="0.7" stop-color="#9f8cff" />
+      <stop offset="1" stop-color="#f2617a" />
+    </linearGradient>
+  </defs>
+  <rect width="40" height="40" rx="10" fill="url(#g)" />
+  <circle cx="12" cy="20" r="4.2" fill="#1a1a1a" />
+  <path d="M18 20h10m-4.6-4.8L28.2 20l-4.8 4.8" fill="none" stroke="#1a1a1a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+</svg>
